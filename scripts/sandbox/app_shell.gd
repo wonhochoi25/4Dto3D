@@ -31,6 +31,16 @@ func _ready() -> void:
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	bar.add_child(scroll)
+	var school := Button.new()
+	school.text = "Learn with Pip"
+	style_tab_button(school)
+	bar.add_child(school)
+	school.pressed.connect(func(): get_tree().change_scene_to_file("res://levels/survey_school.tscn"))
+	var play_level := Button.new()
+	play_level.text = "Play The Missing Span"
+	style_tab_button(play_level)
+	bar.add_child(play_level)
+	play_level.pressed.connect(func(): get_tree().change_scene_to_file("res://hybrid/missing_span.tscn"))
 	tabs = HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 6)
 	scroll.add_child(tabs)

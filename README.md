@@ -1,5 +1,9 @@
 # 4D → 3D Projection Lab
 
+Press F5 and choose **Learn with Pip** to play Level 1, or open [the tutorial scene](levels/survey_school.tscn) and press F6. Pip guides you through inspecting a doorway in four dimensions, resizing and carrying a tesseract, and turning it to open the exit. Read each card at your own pace.
+
+Choose **Play The Missing Span** to play the single-level observatory puzzle. Its [level plan and controls](hybrid/MISSING_SPAN.md) describe the true 4D tesseract, coordinate display and two pickup modes.
+
 ## Documentation and workspaces
 
 - [Architecture and reusable core](docs/ARCHITECTURE.md): dependency boundaries, integration and runtime APIs.
