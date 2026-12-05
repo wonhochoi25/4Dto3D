@@ -61,8 +61,8 @@ func _ready() -> void:
 	camera = Camera3D.new()
 	camera.set_script(preload("res://scripts/sandbox/fly_camera.gd"))
 	camera.position = Vector3(8,6,10)
-	camera.look_at(Vector3.ZERO)
 	add_child(camera)
+	camera.look_at(Vector3.ZERO)
 	camera.current = true
 	current_mesh = MeshInstance3D.new()
 	echo_mesh = MeshInstance3D.new()
