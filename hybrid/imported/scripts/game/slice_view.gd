@@ -19,6 +19,15 @@ var zoom := 9.8
 var mode := 0
 var visible_solids := 0
 
+# During a view change the game state has already switched to the target
+# slice, but presentation uses this temporary continuous 4D basis.
+var visual_transition_active := false
+var visual_transition_from := 0
+var visual_transition_to := 0
+var visual_transition_amount := 1.0
+var visual_reveal_active := false
+var visual_reveal_boundary := INF
+
 
 func _ready() -> void:
 	add_child(geometry)
@@ -85,6 +94,28 @@ func rebuild(world: RefCounted, point: Vector4, new_mode: int) -> void:
 		add_wire_box(Vector3.ZERO, Vector3(1.02, 2.01, 2.01), CYAN)
 	set_player(point)
 	update_camera()
+
+func begin_visual_transition(from_mode: int, to_mode: int) -> void:
+	visual_transition_active = true
+	visual_transition_from = from_mode
+	visual_transition_to = to_mode
+	visual_transition_amount = 0.0
+
+func set_visual_transition_amount(amount: float) -> void:
+	visual_transition_amount = clampf(amount, 0.0, 1.0)
+
+func end_visual_transition() -> void:
+	visual_transition_active = false
+	visual_transition_amount = 1.0
+
+func visual_basis(model: RefCounted) -> Dictionary:
+	if visual_transition_active:
+		return World.interpolated_basis(visual_transition_from, visual_transition_to, visual_transition_amount)
+	return {"rows": World.basis_rows(model.mode), "normal": World.axis_vector(World.MODES[model.mode].hidden)}
+
+func view_point(point: Vector4, model: RefCounted) -> Vector3:
+	var basis: Dictionary = visual_basis(model)
+	return World.to_view_with_rows(point, basis.rows)
 
 
 func set_player(point: Vector4) -> void:

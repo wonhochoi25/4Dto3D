@@ -3,6 +3,7 @@ extends Control
 ## Playground's existing scene/scripts are instantiated unchanged.
 const Playground = preload("res://scenes/main.tscn")
 const Procedural = preload("res://scripts/sandbox/procedural/procedural_scene.gd")
+const ProjectionEchoLab = preload("res://scripts/sandbox/projection_echo_lab.gd")
 var pages: Array = []
 var active := -1
 var serial := 0
@@ -30,6 +31,16 @@ func _ready() -> void:
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	bar.add_child(scroll)
+	var school := Button.new()
+	school.text = "Learn with Pip"
+	style_tab_button(school)
+	bar.add_child(school)
+	school.pressed.connect(func(): get_tree().change_scene_to_file("res://levels/survey_school.tscn"))
+	var play_level := Button.new()
+	play_level.text = "Play The Missing Span"
+	style_tab_button(play_level)
+	bar.add_child(play_level)
+	play_level.pressed.connect(func(): get_tree().change_scene_to_file("res://hybrid/missing_span.tscn"))
 	tabs = HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 6)
 	scroll.add_child(tabs)
@@ -50,6 +61,7 @@ func _ready() -> void:
 	add_page(Playground.instantiate(), "Playground", false)
 	new_procedural()
 	add_page(preload("res://scripts/sandbox/projected_physics/demo.gd").new(), "3D Physics Demo", false)
+	add_page(ProjectionEchoLab.new(), "Projection Echo Lab", false)
 	activate(0)
 
 ## Visible tab surfaces distinguish the active workspace from inactive tabs.
