@@ -73,6 +73,56 @@ func slice() -> PackedVector3Array:
 	return Space.Slice4D.intersect(pose.transform_vertices(shape.vertices), shape.edges,
 		normal, player[hidden], Space.basis_rows(mode))
 
+func slice_with_basis(rows: Array[Vector4], normal: Vector4) -> PackedVector3Array:
+	sync_pose()
+	var offset := normal.dot(player)
+	return Space.Slice4D.intersect(pose.transform_vertices(shape.vertices), shape.edges,
+		normal, offset, rows)
+
+## Return the visible slice and each vertex's intrinsic 4D material coordinate.
+## The material coordinates stay in the box's unrotated local frame.
+func slice_material() -> Dictionary:
+	var hidden: int = Space.MODES[mode].hidden
+	var normal := Vector4.ZERO
+	normal[hidden] = 1.0
+	return slice_material_with_basis(Space.basis_rows(mode),normal)
+
+func slice_material_with_basis(rows: Array[Vector4], normal: Vector4) -> Dictionary:
+	sync_pose()
+	var transformed := pose.transform_vertices(shape.vertices)
+	var offset := normal.dot(player)
+	var epsilon := 0.000001
+	for vertex in transformed:
+		epsilon = maxf(epsilon,vertex.distance_to(transformed[0])*0.000001)
+	var world_points: Array[Vector4] = []
+	var local_points: Array[Vector4] = []
+	for i in range(transformed.size()):
+		if absf(normal.dot(transformed[i])-offset) <= epsilon:
+			append_material_point(world_points,local_points,transformed[i],shape.vertices[i],epsilon)
+	for edge in shape.edges:
+		var a: float = normal.dot(transformed[edge.x])-offset
+		var b: float = normal.dot(transformed[edge.y])-offset
+		if (a < -epsilon and b > epsilon) or (b < -epsilon and a > epsilon):
+			var t := a/(a-b)
+			append_material_point(world_points,local_points,
+				transformed[edge.x].lerp(transformed[edge.y],t),
+				shape.vertices[edge.x].lerp(shape.vertices[edge.y],t),epsilon)
+	var points := PackedVector3Array()
+	var coordinates := PackedVector4Array()
+	for i in range(world_points.size()):
+		var point := world_points[i]
+		points.append(Vector3(rows[0].dot(point),rows[1].dot(point),rows[2].dot(point)))
+		coordinates.append(local_points[i])
+	return {"points":points,"coordinates":coordinates}
+
+static func append_material_point(world_points: Array[Vector4], local_points: Array[Vector4],
+		world_point: Vector4, local_point: Vector4, epsilon: float) -> void:
+	for existing in world_points:
+		if world_point.distance_squared_to(existing) <= epsilon*epsilon:
+			return
+	world_points.append(world_point)
+	local_points.append(local_point)
+
 func change_slice(next: int, forward: Vector3) -> void:
 	if next == mode: return
 	match grab.try_switch_slice(player, Space.MODES[next], forward, walls):

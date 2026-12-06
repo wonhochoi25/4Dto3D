@@ -16,6 +16,7 @@ var markings := Node3D.new()
 var last_room: Array = []
 var last_dial: Array = []
 var last_conductor: Array = []
+var band_renderers: Array[SolidRenderer] = []
 var orbit_angle := -0.85
 var orbit_height := 0.48
 var orbit_size := 11.0
@@ -56,17 +57,20 @@ func follow_player(seconds: float, inspecting: bool, speaking: bool) -> void:
 
 func inspection_focus(model: Span) -> Vector3:
 	if model.player.distance_to(model.contact_origin()) < 4.5:
-		return World.to_view(model.contact_origin(),model.mode)
-	return World.to_view(model.player,model.mode)
+		return view_point(model.contact_origin(),model)
+	return view_point(model.player,model)
 
 func present(model: Span, inspecting: bool, look: Vector2) -> void:
 	var axes: Dictionary = World.MODES[model.mode]
 	var fixed: float = model.player[axes.hidden]
-	var key := [model.mode, fixed, model.powered, inspecting, model.rim_blocked]
+	# Include the continuous transition amount so the focused room geometry and
+	# conductor slice update at the same cadence as the rotating basis.
+	var transition_sample := visual_transition_amount if visual_transition_active else -1.0
+	var key := [model.mode, fixed, model.powered, inspecting, model.rim_blocked, visual_transition_active, transition_sample]
 	if key != last_room:
 		draw_room(model, fixed, inspecting)
 		last_room = key
-	var eye := World.to_view(model.player, model.mode)
+	var eye := view_point(model.player, model)
 	camera.near = 0.025
 	player.position = eye
 	player.visible = inspecting
@@ -82,17 +86,18 @@ func present(model: Span, inspecting: bool, look: Vector2) -> void:
 		camera.fov = 76
 		camera.position = eye
 		camera.rotation = Vector3(look.y,look.x,0)
-	var pose_key := [model.box.position,model.box.scale,model.angle,model.mode,fixed]
+	var pose_key := [model.box.position,model.box.scale,model.angle,model.mode,fixed,visual_transition_active,transition_sample]
 	if last_conductor != pose_key:
 		last_conductor = pose_key
-		var points := model.slice()
+		var slice_data: Dictionary = model.slice_material_with_basis(visual_basis(model).rows,visual_basis(model).normal) if visual_transition_active else model.slice_material()
+		var points: PackedVector3Array = slice_data.points
 		conductor.visible = points.size() >= 4
 		if conductor.visible:
-			copper.set_shader_parameter("center", World.to_view(model.box.position,model.mode))
+			copper.set_shader_parameter("center", view_point(model.box.position,model))
 			copper.set_shader_parameter("size_factor",model.box.scale)
-			conductor.render({"visible":true,"show_edges":true,"color":BRASS}, points)
+			conductor.render({"visible":true,"show_edges":true,"color":BRASS}, points, slice_data.coordinates)
 		draw_bands(model,fixed)
-	var dock := World.to_view(model.contact_origin(), model.mode)
+	var dock := view_point(model.contact_origin(),model)
 	instrument.position = dock
 	instrument.visible = model.mode == 0 or absf(fixed - model.contact_origin().x) <= 1.65
 	# Instrument readout is an explanatory display mounted above the cradle.
@@ -126,9 +131,34 @@ func piece(parent: Node3D, center: Vector3, extent: Vector3, tint: Color, gridde
 	return mesh_node
 
 func box_slice(low: Vector4, high: Vector4, model: Span, fixed: float, tint: Color, grid := false) -> void:
+	if visual_reveal_active:
+		if low.x >= visual_reveal_boundary - 0.001:
+			return
+		high.x = minf(high.x,visual_reveal_boundary)
+		if high.x <= low.x + 0.001:
+			return
+	if visual_transition_active:
+		var basis: Dictionary = visual_basis(model)
+		var vertices: Array[Vector4] = []
+		for i in range(16):
+			var corner := Vector4.ZERO
+			for axis in range(4):
+				corner[axis] = high[axis] if (i & (1 << axis)) else low[axis]
+			vertices.append(corner)
+		var edges: Array[Vector2i] = []
+		for i in range(16):
+			for axis in range(4):
+				var neighbor := i ^ (1 << axis)
+				if i < neighbor: edges.append(Vector2i(i,neighbor))
+		var points := World.Slice4D.intersect(vertices,edges,basis.normal,basis.normal.dot(model.player),basis.rows)
+		if points.size() < 4: return
+		var solid := SolidRenderer.new()
+		geometry.add_child(solid)
+		solid.render({"visible":true,"color":tint,"show_edges":grid},points)
+		return
 	var axis: int = World.MODES[model.mode].hidden
 	if fixed < low[axis] or fixed > high[axis]: return
-	piece(geometry, World.to_view((low+high)*0.5,model.mode), World.to_view(high-low,model.mode), tint, grid)
+	piece(geometry, view_point((low+high)*0.5,model), view_point(high-low,model), tint, grid)
 
 func draw_room(model: Span, fixed: float, inspect: bool) -> void:
 	clear_items(geometry)
@@ -199,10 +229,16 @@ func sign_at(caption: String, at: Vector3, tint: Color) -> void:
 	geometry.add_child(sign_label)
 
 func draw_bands(model: Span, fixed: float) -> void:
-	clear_items(markings)
-	if not conductor.visible: return
-	var normal := Vector4.ZERO
-	normal[World.MODES[model.mode].hidden] = 1
+	if band_renderers.is_empty():
+		for _i in range(3):
+			var stripe := SolidRenderer.new()
+			markings.add_child(stripe)
+			band_renderers.append(stripe)
+	if not conductor.visible:
+		for stripe in band_renderers: stripe.visible = false
+		return
+	var basis: Dictionary = visual_basis(model)
+	var normal: Vector4 = basis.normal
 	for band in range(3):
 		var vertices: Array[Vector4] = []
 		for v in model.shape.vertices:
@@ -212,11 +248,11 @@ func draw_bands(model: Span, fixed: float) -> void:
 			else:
 				point.y = (2*band-1)*0.72 + v.y*0.035
 			vertices.append(point)
-		var cut := World.Slice4D.intersect(model.pose.transform_vertices(vertices),model.shape.edges,normal,fixed,World.basis_rows(model.mode))
+		var cut := World.Slice4D.intersect(model.pose.transform_vertices(vertices),model.shape.edges,normal,normal.dot(model.player),basis.rows)
 		if cut.size() >= 4:
-			var stripe := SolidRenderer.new()
-			markings.add_child(stripe)
-			stripe.render({"visible":true,"color":Color("#674224"),"show_edges":false},cut)
+			band_renderers[band].render({"visible":true,"color":Color("#674224"),"show_edges":false},cut)
+		else:
+			band_renderers[band].visible = false
 
 func stroke(parent: Node3D, a: Vector3, b: Vector3, width: float, tint: Color) -> void:
 	var delta := b-a

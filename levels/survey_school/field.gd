@@ -50,6 +50,21 @@ func doorway_band() -> Vector2:
 	var clearance := PLAYER_HALF.w + Placement.SKIN
 	return Vector2(DOOR_LOW.w+clearance,DOOR_HIGH.w-clearance)
 
+func at_axis_pad() -> bool:
+	# The marker is the entry switch. In YZW, the same marked lane is usable
+	# only when W is inside the doorway band. The later transfer uses its own
+	# painted landing beside the receiver.
+	if progress < Beat.RESIZE:
+		if absf(player.x-ENTRY_LIGHT.x)>0.72 or absf(player.z-ENTRY_LIGHT.z)>0.72:
+			return false
+		if mode == 0:
+			return absf(player.w-ENTRY_LIGHT.w)<0.72
+		var band := doorway_band()
+		return player.w>=band.x and player.w<=band.y
+	if progress >= Beat.CARRY and cleared_slot:
+		return absf(player.x-LANDING.x)<0.65 and absf(player.z-LANDING.z)<0.72 and absf(player.w-LANDING.w)<0.85
+	return false
+
 func inspect() -> void:
 	if player.x < DOOR_LOW.x: inspected = true
 

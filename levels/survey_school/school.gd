@@ -7,7 +7,7 @@ const Reader = preload("res://levels/survey_school/reader.gd")
 const SAVE := "user://pip_level_one.cfg"
 const LAB := "res://scenes/app.tscn"
 const CAMPAIGN := "res://hybrid/missing_span.tscn"
-const CONTROLS := "WASD   Move     Mouse   Look     Q / E   Down / up\nShift   Move slowly     1   XYZ     2   YZW\nF   Inspect / return     Drag   Orbit     Scroll   Zoom\nG   Resize / release     T   Carry / release\n← / →   Turn the mounted tesseract\n\n, / .   Review Pip’s cards     H   Hint     Enter   Continue\nTab   Show cursor     Esc   Menu"
+const CONTROLS := "WASD   Move     Mouse   Look     Q / E   Down / up\nShift   Move slowly     Hold 1   Blend to abandoned     Hold 2   Blend to modern\n1 / 2 also select the gameplay axes when collision checks allow\n3   Snap the visual blend to the current gameplay axis\nF   Inspect / return     Drag   Orbit in inspection mode     Scroll   Zoom\nG   Resize / release     T   Carry / release     ← / →   Turn mounted tesseract\n\n, / .   Review Pip’s cards     H   Hint     Enter   Continue\nTab   Show cursor     Esc   Menu"
 const INITIAL_LOOK := Vector2(-PI/2,0)
 var beat := 0
 var page := 0
@@ -20,6 +20,9 @@ var inspecting := false
 var dragging := false
 var active := false
 var save_path := SAVE
+const VISUAL_BLEND_SPEED := 0.85
+var visual_blend := 0.0
+var visual_blend_lock := false
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -31,6 +34,7 @@ func _ready() -> void:
 	if FileAccess.file_exists(save_path) and cfg.load(save_path)==OK:
 		load_checkpoint(cfg.get_value("level","checkpoint",{}))
 	active = true
+	visual_blend = float(field.mode)
 	resume(false)
 	refresh()
 	gallery.follow_player(1.0,inspecting,true)
@@ -94,6 +98,8 @@ func command(action: String) -> void:
 		"resume": resume()
 		"retry":
 			field = Field.new()
+			visual_blend = 0.0
+			gallery.end_visual_transition()
 			beat = 0
 			page = 0
 			showing_hint = false
@@ -131,8 +137,31 @@ func aim() -> Vector3:
 func key(code: Key) -> float:
 	return float(Input.is_physical_key_pressed(code))
 
+func request_slice(next: int) -> void:
+	if next == field.mode: return
+	field.change_slice(next,aim())
+	if field.mode == next:
+		if not gallery.visual_transition_active: gallery.begin_visual_transition(0,1)
+		gallery.set_visual_transition_amount(visual_blend)
+
 func _physics_process(dt: float) -> void:
 	if not active or get_tree().paused: return
+	var blend_direction := key(KEY_2)-key(KEY_1)
+	if visual_blend_lock:
+		if key(KEY_1)==0.0 and key(KEY_2)==0.0: visual_blend_lock = false
+		blend_direction = 0.0
+	if blend_direction != 0.0:
+		var target := 1.0 if blend_direction > 0.0 else 0.0
+		if not is_equal_approx(visual_blend,target):
+			if not gallery.visual_transition_active:
+				gallery.begin_visual_transition(0,1)
+				gallery.set_visual_transition_amount(visual_blend)
+			visual_blend = move_toward(visual_blend,target,VISUAL_BLEND_SPEED*dt)
+			gallery.set_visual_transition_amount(visual_blend)
+		if is_equal_approx(visual_blend,target) and is_equal_approx(visual_blend,float(field.mode)):
+			gallery.end_visual_transition()
+	elif gallery.visual_transition_active and is_equal_approx(visual_blend,float(field.mode)):
+		gallery.end_visual_transition()
 	if not inspecting and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED:
 		var movement := Vector3(key(KEY_D)-key(KEY_A),key(KEY_E)-key(KEY_Q),key(KEY_S)-key(KEY_W))
 		var speed := 0.85 if key(KEY_SHIFT) else 3.0
@@ -185,7 +214,11 @@ func _unhandled_input(event: InputEvent) -> void:
 				if inspecting: field.inspect()
 				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if inspecting else Input.MOUSE_MODE_CAPTURED
 			KEY_1,KEY_2:
-				if not inspecting or field.grab.held==null: field.change_slice(int(code==KEY_2),aim())
+				if not inspecting or field.grab.held==null: request_slice(int(code==KEY_2))
+			KEY_3:
+				visual_blend = float(field.mode)
+				visual_blend_lock = true
+				gallery.end_visual_transition()
 			KEY_G,KEY_T:
 				if not inspecting:
 					field.interact(Field.Grab.Hold.RESIZE if code==KEY_G else Field.Grab.Hold.CARRY,aim())

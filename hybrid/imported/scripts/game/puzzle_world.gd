@@ -96,9 +96,37 @@ static func basis_rows(mode: int) -> Array[Vector4]:
 		rows.append(row)
 	return rows
 
+static func axis_vector(axis: int) -> Vector4:
+	var result := Vector4.ZERO
+	result[axis] = 1.0
+	return result
+
+## Continuous visual basis for the two tutorial views.  The first displayed
+## axis turns through the XW plane; Y and Z remain vertical/depth axes.
+## The returned normal is the hidden direction of the intermediate slice.
+static func interpolated_basis(from_mode: int, to_mode: int, amount: float) -> Dictionary:
+	var t := clampf(amount, 0.0, 1.0)
+	if from_mode == to_mode:
+		var rows_same := basis_rows(from_mode)
+		var normal_same := axis_vector(MODES[from_mode].hidden)
+		return {"rows": rows_same, "normal": normal_same}
+	var from_axes: Array = MODES[from_mode].axes
+	var to_axes: Array = MODES[to_mode].axes
+	# The tutorial's XYZ/YZW pair shares Y and Z and swaps X/W.
+	var angle := t * PI * 0.5
+	var first := axis_vector(from_axes[0]) * cos(angle) + axis_vector(to_axes[0]) * sin(angle)
+	var hidden := axis_vector(MODES[from_mode].hidden) * cos(angle) - axis_vector(MODES[to_mode].hidden) * sin(angle)
+	var rows: Array[Vector4] = [first, axis_vector(from_axes[1]), axis_vector(from_axes[2])]
+	return {"rows": rows, "normal": hidden.normalized()}
+
 static func to_view(point: Vector4, mode: int) -> Vector3:
 	var projection := Projection4D.new()
 	projection.rows = basis_rows(mode)
+	return projection.project([point])[0]
+
+static func to_view_with_rows(point: Vector4, rows: Array[Vector4]) -> Vector3:
+	var projection := Projection4D.new()
+	projection.rows = rows
 	return projection.project([point])[0]
 
 static func to_world_delta(delta: Vector3, mode: int) -> Vector4:
