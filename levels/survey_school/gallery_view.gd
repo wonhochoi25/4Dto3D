@@ -10,6 +10,8 @@ const MIST_STARS := 120
 const TRANSITION_MOTES := 32
 const TRANSITION_STARS := 48
 const PROP_DETAIL_RADIUS_SQUARED := 81.0
+var overgrowth := preload("res://levels/survey_school/overgrowth.gd").new()
+var collision_field: Field
 var axes := Node3D.new()
 var axes_mode := -1
 var cues: Array = []
@@ -56,7 +58,20 @@ func _ready() -> void:
 	build_vines()
 	build_moss()
 	build_modern_props()
+	build_shared_ship_layout()
 	build_fasteners()
+	add_child(overgrowth)
+	# Lower ambient fill lets local equipment and foliage retain shape.
+	for child in get_children():
+		if child is WorldEnvironment:
+			child.environment.ambient_light_energy = 0.28
+	var work_light := OmniLight3D.new()
+	work_light.light_color = Color("#ffe6be")
+	work_light.light_energy = 1.1
+	work_light.omni_range = 9.0
+	work_light.shadow_enabled = true
+	camera.add_child(work_light)
+	work_light.position = Vector3(0.25,0.35,0.1)
 	set_process(true)
 
 func _process(delta: float) -> void:
@@ -78,6 +93,13 @@ func inspection_focus(model: Span) -> Vector3:
 
 func present(model: Span, inspecting: bool, look: Vector2) -> void:
 	var field := model as Field
+	if collision_field != field:
+		collision_field = field
+		for specs in [modern_prop_specs,abandoned_prop_specs]:
+			for prop in specs:
+				var center: Vector4 = prop.center
+				var half: Vector4 = prop.half
+				field.add_wall(center-half,center+half,"furniture")
 	visual_reveal_active = inspecting or visual_transition_active
 	visual_reveal_boundary = reveal_boundary(field)
 	var updated_cues := [field.fits(),field.progress]
@@ -89,6 +111,7 @@ func present(model: Span, inspecting: bool, look: Vector2) -> void:
 	super(model,inspecting,look)
 	update_vines(field,inspecting)
 	update_fasteners(field,inspecting)
+	overgrowth.present(visual_basis(field),field.player,visual_transition_amount if visual_transition_active else float(field.mode),inspecting,visual_reveal_boundary if visual_reveal_active else Field.ROOM_HIGH.x)
 	if visual_transition_active:
 		mist_rows = visual_basis(model).rows
 	axes.position = player.position
@@ -150,18 +173,26 @@ func draw_room(model: Span, fixed: float, inspecting: bool) -> void:
 	update_transition_room(field,boundary,inspecting)
 	draw_future_fog(field,boundary,inspecting)
 
+	var path_tint := Color("#8d9565") if field.mode == 0 else TEAL
 	var band := field.doorway_band()
 	for i in range(15):
 		var w := -0.1+0.25*i
-		box_slice(Vector4(-6.9,-1.77,-0.17,w),Vector4(-0.33,-1.72,0.17,w+0.16),field,fixed,TEAL.darkened(0.28))
-	box_slice(Vector4(-6.9,-1.77,-0.85,band.x),Vector4(-0.33,-1.71,0.85,band.y),field,fixed,TEAL)
+		box_slice(Vector4(-6.9,-1.77,-0.17,w),Vector4(-0.33,-1.72,0.17,w+0.16),field,fixed,path_tint.darkened(0.28))
+	if field.mode == 0:
+		# Weathered stepping plates retain the route without a luminous carpet.
+		for step_index in range(17):
+			var step_x := -6.85 + step_index*0.38
+			var edge := 0.32 + 0.05*sin(step_index*2.4)
+			box_slice(Vector4(step_x,-1.77,-edge,band.x),Vector4(step_x+0.29,-1.735,edge,band.y),field,fixed,path_tint.darkened(0.08*(step_index%3)))
+	else:
+		box_slice(Vector4(-6.9,-1.77,-0.85,band.x),Vector4(-0.33,-1.71,0.85,band.y),field,fixed,TEAL)
 	frame(field,Field.DOOR_LOW,Field.DOOR_HIGH,TEAL,fixed)
 	frame(field,Field.SLOT_LOW,Field.SLOT_HIGH,Color("#ff806c") if field.rim_blocked else TEAL,fixed)
 
 	if field.mode == 0:
 		if field.progress==Field.Beat.MOVE:
 			var light := view_point(Field.ENTRY_LIGHT,field)
-			piece(geometry,light+Vector3.DOWN*1.74,Vector3(0.9,0.08,0.9),TEAL)
+			piece(geometry,light+Vector3.DOWN*1.74,Vector3(0.9,0.08,0.9),path_tint)
 			stroke(geometry,light+Vector3.DOWN*1.7,light+Vector3.DOWN*0.95,0.09,BRASS)
 			piece(geometry,light+Vector3.DOWN*0.91,Vector3.ONE*0.18,TEAL)
 			sign_at("PIP’S MARKER",light+Vector3.DOWN*0.52,TEAL)
@@ -177,7 +208,7 @@ func draw_room(model: Span, fixed: float, inspecting: bool) -> void:
 			sign_at("DELIVERY SLOT",Vector3(Field.SLOT_LOW.x-0.1,0.96,0),TEAL)
 			if x_is_revealed(field,Field.LANDING.x):
 				var landing := view_point(Field.LANDING,field)
-				piece(geometry,landing+Vector3.DOWN*1.76,Vector3(0.9,0.06,1.1),TEAL)
+				piece(geometry,landing+Vector3.DOWN*1.76,Vector3(0.9,0.06,1.1),path_tint)
 				for i in range(5):
 					piece(geometry,Vector3(Field.SLOT_HIGH.x+0.24+i*0.38,-1.77,0),Vector3(0.19,0.04,0.16),TEAL.darkened(0.24))
 				sign_at("SWITCH HERE  ·  2",landing+Vector3(0,-0.79,0.6),TEAL)
@@ -205,17 +236,18 @@ func update_transition_room(field: Field, boundary: float, inspecting: bool) -> 
 	var envelope := smoothstep(0.0,sample_delta,amount)*smoothstep(0.0,sample_delta,1.0-amount)
 	var needed := 0
 	for wall in field.walls:
+		if wall.kind == "furniture": continue
 		if inspecting and wall.kind == "shell" and wall.high.y>Field.ROOM_LOW.y:
 			continue
 		needed += 3 if visual_transition_active and wall.kind in ["divider","slot"] else 1
 	var active_modern_props: Array[Dictionary] = []
 	var active_abandoned_props: Array[Dictionary] = []
-	var draw_modern_props := not inspecting and central > 0.015
+	var draw_modern_props := not inspecting
 	if draw_modern_props:
 		for prop in modern_prop_specs:
 			if prop_in_detail_range(prop,field,boundary): active_modern_props.append(prop)
 		needed += active_modern_props.size()
-	var draw_abandoned_props := not inspecting and central < 0.985
+	var draw_abandoned_props := not inspecting
 	if draw_abandoned_props:
 		for prop in abandoned_prop_specs:
 			if prop_in_detail_range(prop,field,boundary): active_abandoned_props.append(prop)
@@ -227,6 +259,7 @@ func update_transition_room(field: Field, boundary: float, inspecting: bool) -> 
 		transition_renderers.append(renderer)
 	var wall_index := 0
 	for wall in field.walls:
+		if wall.kind == "furniture": continue
 		if inspecting and wall.kind == "shell" and wall.high.y>Field.ROOM_LOW.y:
 			continue
 		var tint := Color("#324a60")
@@ -272,18 +305,17 @@ func update_transition_room(field: Field, boundary: float, inspecting: bool) -> 
 			if points.size() < 4:
 				renderer.visible = false
 				continue
-			renderer.render({"visible":true,"color":tint,"show_edges":wall.kind in ["shell","divider"],"opacity":spec.opacity},points,slice_data.coordinates)
+			renderer.render({"visible":true,"color":tint,"show_edges":false,"opacity":spec.opacity},points,slice_data.coordinates)
 			renderer.surface.material_override = room_theme_ghost if spec.opacity < 0.999 else room_theme
-			if spec.opacity >= 0.999:
-				renderer.surface.set_instance_shader_parameter("prop_surface",0.0)
-				renderer.surface.set_instance_shader_parameter("detail_tint",Color.WHITE)
+			renderer.surface.set_instance_shader_parameter("prop_surface",0.0)
+			renderer.surface.set_instance_shader_parameter("detail_tint",Color.WHITE)
 			if spec.opacity < 0.999:
 				renderer.surface.set_instance_shader_parameter("layer_opacity",spec.opacity)
 	var prop_groups: Array[Dictionary] = []
 	if draw_abandoned_props:
-		prop_groups.append({"specs":active_abandoned_props,"scale":1.0-central})
+		prop_groups.append({"specs":active_abandoned_props,"scale":1.0})
 	if draw_modern_props:
-		prop_groups.append({"specs":active_modern_props,"scale":central})
+		prop_groups.append({"specs":active_modern_props,"scale":1.0})
 	for group in prop_groups:
 		for prop in group.specs:
 			var renderer := transition_renderers[wall_index]
@@ -327,6 +359,10 @@ func update_transition_room(field: Field, boundary: float, inspecting: bool) -> 
 func prop_in_detail_range(prop: Dictionary, field: Field, boundary: float) -> bool:
 	var center: Vector4 = prop.center
 	var half: Vector4 = prop.half
+	var basis: Dictionary = visual_basis(field)
+	var normal: Vector4 = basis.normal
+	if absf(normal.dot(center-field.player)) > normal.abs().dot(half)+0.001:
+		return false
 	if center.distance_squared_to(field.player) > PROP_DETAIL_RADIUS_SQUARED:
 		return false
 	if visual_reveal_active and center.x-half.x >= boundary:
@@ -537,6 +573,8 @@ func build_vines() -> void:
 	stem_mesh.top_radius = 1.0
 	stem_mesh.bottom_radius = 1.0
 	stem_mesh.height = 1.0
+	stem_mesh.cap_top = false
+	stem_mesh.cap_bottom = false
 	stem_mesh.radial_segments = 5
 	stem_material.albedo_color = Color.WHITE
 	stem_material.vertex_color_use_as_albedo = true
@@ -695,7 +733,7 @@ func build_modern_props() -> void:
 		var x: float = [-3.7,1.65,6.6,8.05][i]
 		var z := -0.95 if i%2==0 else 0.95
 		modern_prop_specs.append({"center":Vector4(x,-0.98,z,0.0),"half":Vector4(0.58,0.67,0.52,0.72),"tint":Color("#526a78")})
-		modern_prop_specs.append({"center":Vector4(x,-0.26,z,0.0),"half":Vector4(0.49,0.25,0.46,0.63),"tint":Color("#75bfc3")})
+		modern_prop_specs.append({"center":Vector4(x,-0.26,z,0.0),"half":Vector4(0.49,0.25,0.46,0.63),"tint":Color("#75bfc3"),"detail":2.0})
 		modern_prop_specs.append({"center":Vector4(x,-1.64,z,0.0),"half":Vector4(0.72,0.12,0.66,0.82),"tint":Color("#344d5d")})
 		# Four chunky fasteners frame each screen face.
 		for bx in [-1,1]:
@@ -733,6 +771,55 @@ func build_modern_props() -> void:
 			abandoned_prop_specs.append({"center":Vector4(x+end_x*0.55,-1.26,z,0.0),"half":Vector4(0.075,0.42,0.075,0.50),"tint":Color("#594632")})
 		for side_z in [-1,1]:
 			abandoned_prop_specs.append({"center":Vector4(x,-1.26,z+side_z*0.37,0.0),"half":Vector4(0.55,0.06,0.065,0.46),"tint":Color("#896943")})
+
+	# Paired console desks, machinery towers and overhead service rails in every bay.
+	for x in [-5.2,-2.5,1.3,3.0,5.5,7.9]:
+		for side in [-1,1]:
+			var z: float = side*2.05
+			modern_prop_specs.append({"center":Vector4(x,-0.70,z,3.2),"half":Vector4(0.68,0.09,0.52,4.2),"tint":Color("#829da4")})
+			for leg in [-1,1]:
+				modern_prop_specs.append({"center":Vector4(x+leg*0.51,-1.24,z,3.2),"half":Vector4(0.10,0.48,0.34,4.2),"tint":Color("#435964")})
+			modern_prop_specs.append({"center":Vector4(x,-0.39,z+side*0.23,3.2),"half":Vector4(0.53,0.25,0.12,4.2),"tint":Color("#66c4c9"),"detail":2.0})
+		modern_prop_specs.append({"center":Vector4(x,1.54,0,3.2),"half":Vector4(0.10,0.12,2.70,4.2),"tint":Color("#526572")})
+	for specs in [modern_prop_specs,abandoned_prop_specs]:
+		for prop in specs:
+			var center: Vector4 = prop.center
+			var half: Vector4 = prop.half
+			center.w = 0.0 if center.x < 0.0 else (3.0 if center.x < 4.15 else 5.1)
+			half.w = minf(half.w,0.70)
+			# Reserve the center lane, sizing board, receiver and landing in both views.
+			if absf(center.z) < 1.7 and center.y < 1.2:
+				center.z = -2.15 if center.z < 0.0 else 2.15
+				half.z = minf(half.z,0.40)
+			if center.x > 0.0 and center.x < 4.2 and center.z < 0.0:
+				center.z = 2.15
+				half.z = minf(half.z,0.40)
+			prop.center = center
+			prop.half = half
+
+func build_shared_ship_layout() -> void:
+	# One furnishing plan for both eras. Each unit has bounded X and W extent,
+	# so both endpoint slices encounter actual furniture without corridor-long slabs.
+	modern_prop_specs.clear()
+	abandoned_prop_specs.clear()
+	for x in [-5.8,-3.7,-1.6,0.5,2.6,4.7,6.8,8.3]:
+		for w in [0.35,2.95,5.55]:
+			for side in [-1,1]:
+				if side < 0 and x > 0.0 and x < 4.15: continue
+				var z: float = side*2.28
+				var width := 0.42 if x > 7.5 else 0.94
+				modern_prop_specs.append({"center":Vector4(x,-1.20,z,w),"half":Vector4(width,0.55,0.38,1.15),"tint":Color("#405665")})
+				modern_prop_specs.append({"center":Vector4(x,-0.57,z,w),"half":Vector4(width+0.04,0.07,0.44,1.19),"tint":Color("#8a9fa8")})
+				modern_prop_specs.append({"center":Vector4(x,-0.24,z+side*0.15,w),"half":Vector4(width*0.80,0.25,0.13,0.96),"tint":Color("#78b9bc"),"detail":2.0})
+				# Raised input rail on the worktop; separated from the monitor face.
+				modern_prop_specs.append({"center":Vector4(x,-0.45,z-side*0.22,w),"half":Vector4(width*0.70,0.04,0.08,0.87),"tint":Color("#d0ac68")})
+	# Large framed navigation displays above the same desks in both timelines.
+	for x in [-5.8,-3.7,-1.6,0.5,2.6,4.7,6.8]:
+		for w in [0.35,2.95,5.55]:
+			for side in [-1,1]:
+				var z: float = side*2.70
+				modern_prop_specs.append({"center":Vector4(x,0.95,z,w),"half":Vector4(0.92,0.53,0.10,1.12),"tint":Color("#263b4a")})
+				modern_prop_specs.append({"center":Vector4(x,0.95,z-side*0.125,w),"half":Vector4(0.82,0.43,0.02,1.02),"tint":Color("#72c1c7"),"detail":1.0})
 
 func build_fasteners() -> void:
 	# Small low-poly rivets trace structural seams across every corridor bay.
@@ -843,49 +930,55 @@ func update_vines(field: Field, inspecting: bool) -> void:
 	var stem_colors: Array[Color] = []
 	var leaf_transforms: Array[Transform3D] = []
 	var leaf_colors: Array[Color] = []
-	for path in vine_paths:
-		var points: Array[Vector4] = path.points
-		var radius: float = path.radius
-		for i in range(points.size()-1):
-			var p0: Vector4 = points[i]
-			var p1: Vector4 = points[i+1]
-			if visual_reveal_active:
-				if p0.x >= visual_reveal_boundary and p1.x >= visual_reveal_boundary: continue
-				if p0.x < visual_reveal_boundary and p1.x > visual_reveal_boundary:
-					p1 = p0.lerp(p1,(visual_reveal_boundary-p0.x)/(p1.x-p0.x))
-				elif p1.x < visual_reveal_boundary and p0.x > visual_reveal_boundary:
-					p0 = p1.lerp(p0,(visual_reveal_boundary-p1.x)/(p0.x-p1.x))
-			var d0: float = basis.normal.dot(p0)-slice_offset
-			var d1: float = basis.normal.dot(p1)-slice_offset
-			# Give each vine a broad, soft 4D cross-section so it lingers as the
-			# slicing plane turns past it instead of popping out at one angle.
-			var slice_support := radius*2.0
-			if absf(d0)>slice_support and absf(d1)>slice_support: continue
-			var q0 := World.to_view_with_rows(p0,basis.rows)
-			var q1 := World.to_view_with_rows(p1,basis.rows)
-			var delta := q1-q0
-			var length := delta.length()
-			if length < 0.002: continue
-			var depth := clampf((absf(d0)+absf(d1))*0.5/slice_support,0.0,1.0)
-			var slice_fade := 1.0-smoothstep(0.42,1.0,depth)
-			var tube_radius := radius*(0.72+0.28*sqrt(maxf(0.0,1.0-depth*depth)))*slice_fade*theme_scale
-			if tube_radius < 0.006: continue
-			var y_axis := delta/length
-			var reference := Vector3.UP if absf(y_axis.dot(Vector3.UP))<0.94 else Vector3.RIGHT
-			var x_axis := reference.cross(y_axis).normalized()
-			var z_axis := x_axis.cross(y_axis).normalized()
-			var center := (q0+q1)*0.5
-			stem_transforms.append(Transform3D(Basis(x_axis*tube_radius,y_axis*length,z_axis*tube_radius),center))
-			stem_colors.append(Color(path.get("color",Color("#527343"))).lerp(Color("#344d4b"),blend))
-			if int(path.leaf_stride)>0 and i % int(path.leaf_stride)==0 and tube_radius>0.025:
-				leaf_transforms.append(Transform3D(Basis(x_axis*tube_radius*1.6,y_axis*tube_radius*2.5,z_axis*tube_radius*0.5),center+x_axis*tube_radius*0.7))
-				leaf_colors.append(Color("#648d4c").lerp(Color("#465d50"),blend))
+	# Fixed copies in each era bay; never relocate foliage with the player.
+	for vegetation_w in [0.0,3.0,5.8]:
+		for path in vine_paths:
+			var points: Array[Vector4] = path.points
+			var radius: float = path.radius
+			for i in range(points.size()-1):
+				var p0: Vector4 = points[i]
+				var p1: Vector4 = points[i+1]
+				if visual_reveal_active:
+					if p0.x >= visual_reveal_boundary and p1.x >= visual_reveal_boundary: continue
+					if p0.x < visual_reveal_boundary and p1.x > visual_reveal_boundary:
+						p1 = p0.lerp(p1,(visual_reveal_boundary-p0.x)/(p1.x-p0.x))
+					elif p1.x < visual_reveal_boundary and p0.x > visual_reveal_boundary:
+						p0 = p1.lerp(p0,(visual_reveal_boundary-p1.x)/(p0.x-p1.x))
+				p0.w += vegetation_w
+				p1.w += vegetation_w
+				var d0: float = basis.normal.dot(p0)-slice_offset
+				var d1: float = basis.normal.dot(p1)-slice_offset
+				# Give each vine a broad, soft 4D cross-section so it lingers as the
+				# slicing plane turns past it instead of popping out at one angle.
+				var slice_support := radius*2.0
+				if absf(d0)>slice_support and absf(d1)>slice_support: continue
+				var q0 := World.to_view_with_rows(p0,basis.rows)
+				var q1 := World.to_view_with_rows(p1,basis.rows)
+				var delta := q1-q0
+				var length := delta.length()
+				if length < 0.002: continue
+				var depth := clampf((absf(d0)+absf(d1))*0.5/slice_support,0.0,1.0)
+				var slice_fade := 1.0-smoothstep(0.42,1.0,depth)
+				var tube_radius := radius*(0.72+0.28*sqrt(maxf(0.0,1.0-depth*depth)))*slice_fade*theme_scale
+				if tube_radius < 0.006: continue
+				var y_axis := delta/length
+				var reference := Vector3.UP if absf(y_axis.dot(Vector3.UP))<0.94 else Vector3.RIGHT
+				var x_axis := reference.cross(y_axis).normalized()
+				var z_axis := x_axis.cross(y_axis).normalized()
+				var center := (q0+q1)*0.5
+				stem_transforms.append(Transform3D(Basis(x_axis*tube_radius,y_axis*length,z_axis*tube_radius),center))
+				stem_colors.append(Color(path.get("color",Color("#527343"))).darkened(0.10+0.18*(0.5+0.5*sin(float(i)*2.39+points[0].x*5.1))).lerp(Color("#344d4b"),blend))
+				if int(path.leaf_stride)>0 and i % int(path.leaf_stride)==0 and tube_radius>0.025:
+					leaf_transforms.append(Transform3D(Basis(x_axis*tube_radius*1.6,y_axis*tube_radius*2.5,z_axis*tube_radius*0.5),center+x_axis*tube_radius*0.7))
+					leaf_colors.append(Color("#648d4c").lerp(Color("#465d50"),blend))
 	var stems: MultiMesh = vine_stems.multimesh
+	if stems.instance_count < stem_transforms.size(): stems.instance_count = stem_transforms.size()
 	for i in range(stem_transforms.size()):
 		stems.set_instance_transform(i,stem_transforms[i])
 		stems.set_instance_color(i,stem_colors[i])
 	stems.visible_instance_count = stem_transforms.size()
 	var leaves: MultiMesh = vine_leaves.multimesh
+	if leaves.instance_count < leaf_transforms.size(): leaves.instance_count = leaf_transforms.size()
 	for i in range(leaf_transforms.size()):
 		leaves.set_instance_transform(i,leaf_transforms[i])
 		leaves.set_instance_color(i,leaf_colors[i])
