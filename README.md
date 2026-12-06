@@ -6,7 +6,7 @@ Press **F5** to play the three-room first-person campaign with real coordinate-s
 
 # 4D → 3D Projection Lab
 
-Press F5 and choose **Learn with Pip** to play Level 1, or open [the tutorial scene](levels/survey_school.tscn) and press F6. Pip guides you through inspecting a doorway in four dimensions, resizing and carrying a tesseract, and turning it to open the exit. Read each card at your own pace.
+Open `scenes/app.tscn` and press **F6**, then choose **Learn with Pip** to play Level 1, or open [the tutorial scene](levels/survey_school.tscn) and press F6. Pip guides you through inspecting a doorway in four dimensions, resizing and carrying a tesseract, and turning it to open the exit. Read each card at your own pace.
 
 Choose **Play The Missing Span** to play the single-level observatory puzzle. Its [level plan and controls](hybrid/MISSING_SPAN.md) describe the true 4D tesseract, coordinate display and two pickup modes.
 
@@ -17,7 +17,7 @@ Choose **Play The Missing Span** to play the single-level observatory puzzle. It
 - [4D physics](docs/PHYSICS.md): independent headless physics engine and its limitations.
 - [Collision backend contract](docs/COLLISION_BACKEND.md): replaceable 4D collision-query interface.
 
-The lab opens **Playground**, **Procedural 1**, and **3D Physics Demo**, with Playground selected. The **+** button adds procedural tabs. The demo uses native Godot **3D** physics on projected solids; it does not run the independent **4D** physics engine. The Playground/Procedural usage reference follows below.
+The lab opens **Playground**, **Procedural 1**, **3D Physics Demo**, and **Projection Echo Lab**, with Playground selected. The **+** button adds procedural tabs. The demo uses native Godot **3D** physics on projected solids; it does not run the independent **4D** physics engine. The Playground/Procedural usage reference follows below.
 
 ## Runtime architecture
 
