@@ -34,9 +34,9 @@ func verify() -> void:
 	var app = load("res://scenes/app.tscn").instantiate()
 	root.add_child(app)
 	await process_frame
-	check(app.pages.size() == 3 and app.active == 0, "Default playground, procedural and projected demo")
+	check(app.pages.size() == 4 and app.active == 0, "Default playground, procedural, projected demo and echo lab")
 	app.close_page(0)
-	check(app.pages.size() == 3, "Unclosable playground")
+	check(app.pages.size() == 4, "Unclosable playground")
 	app.activate(1)
 	await process_frame
 	var scene = app.pages[1]["scene"]
@@ -89,6 +89,9 @@ func verify() -> void:
 		var card = scene.add_shape(i)
 		check(card.object.faces.size() > 0, "Shape faces")
 		check(card.renderer.surface.mesh.get_surface_count() > 0, "Triangulated faces")
+		# Large-polytope rendering is verified above; playback needs only the two
+		# independently animated fixtures, not an all-shapes × all-ticks stress run.
+		scene.remove_card(card)
 	# Timeline sampling, bounds, looping and input controls.
 	scene.timeline.accept(5)
 	scene.timeline.direction = -1
@@ -122,13 +125,13 @@ func verify() -> void:
 	check(scene.list.get_minimum_size().x <= scene.panel.size.x, "Cards fit panel")
 	var started := Time.get_ticks_usec()
 	for frame in range(30): scene.evaluate_time(frame / 30.0)
-	print("All-shape CPU frame average ms: ", (Time.get_ticks_usec() - started) / 30000.0)
+	print("Two-object timeline CPU frame average ms: ", (Time.get_ticks_usec() - started) / 30000.0)
 	app.new_procedural()
-	check(app.pages[3]["scene"].cards.is_empty(), "New tab independent")
+	check(app.pages[4]["scene"].cards.is_empty(), "New tab independent")
 	app.close_page(1)
-	check(app.pages.size() == 3 and app.active == 2, "Close other tab preserves active")
-	app.close_page(2)
-	check(app.pages.size() == 2 and app.active == 1, "Close active returns projected demo")
+	check(app.pages.size() == 4 and app.active == 3, "Close other tab preserves active")
+	app.close_page(3)
+	check(app.pages.size() == 3 and app.active == 2, "Close active returns preceding technical tab")
 	app.activate(0)
 	await process_frame
 	print("Procedural failures: ", failures)

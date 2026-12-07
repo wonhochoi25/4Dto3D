@@ -1,0 +1,117 @@
+extends SceneTree
+const Catalog=preload("res://game/levels/catalog.gd")
+const Save=preload("res://game/runtime/save_game.gd")
+var w
+var checks:=0
+var failures:=0
+func _initialize()->void: run.call_deferred()
+func check(ok:bool,message:String)->bool:
+	checks+=1
+	if not ok: failures+=1; push_error(message)
+	return ok
+func tick(direction:=Vector3.ZERO,forward:=Vector3.RIGHT)->void:
+	w.step(direction,false,1.0/60.0,forward)
+func walk(target:Vector4,facing:=Vector3.ZERO)->bool:
+	for i in range(1400):
+		var delta:Vector3=w.frame.to_view(target-w.player); delta.y=0
+		if delta.length()<0.07 or w.won: return true
+		var direction:=delta.normalized(); tick(direction,direction if facing==Vector3.ZERO else facing)
+	print("STUCK ",w.experience_id," player=",w.player," key=",w.box.position," scale=",w.box.scale," target=",target)
+	return false
+func move(axis:int,value:float,face:=Vector3.ZERO)->bool:
+	var target:Vector4=w.player; target[axis]=value
+	return check(walk(target,face),"Walk axis %d to %.2f" % [axis,value])
+func shift(mode:int)->bool:
+	var before:Dictionary=w.snapshot()
+	if not check(w.request_frame(mode,Vector3.RIGHT),"Shared frame switch accepted"): return false
+	w.advance_transition(0.3)
+	check(w.player==before.player and w.box.position==before.key and w.frame.mode==before.mode,"Animation keeps source physics until endpoint")
+	while w.transitioning: w.advance_transition(1.0/60)
+	return check(w.frame.mode==mode and w.player==before.player,"Animated endpoint commits without teleporting player")
+func aim()->Vector3: return w.frame.to_view(w.box.position-w.eye()).normalized()
+func settle()->void:
+	for i in range(45): tick()
+func shrink()->bool:
+	w.interact(w.Grip.Hold.CARRY,Vector3.RIGHT)
+	w.interact(w.Grip.Hold.RESIZE,aim())
+	if not check(w.grip.hold==w.Grip.Hold.RESIZE,"Physical G resize grip starts"): return false
+	for i in range(450):
+		tick(Vector3.RIGHT)
+		if w.box.scale<0.62: break
+	print("Shrunk ",w.experience_id," to ",w.box.scale," at ",w.player)
+	if not check(w.box.scale>=0.5 and w.box.scale<0.64,"Real near-wall resize fits slot"): return false
+	w.interact(w.Grip.Hold.RESIZE,Vector3.RIGHT)
+	w.interact(w.Grip.Hold.CARRY,aim())
+	return check(w.grip.hold==w.Grip.Hold.CARRY,"T carries committed size")
+func route(tutorial:bool)->void:
+	w=Catalog.create("pip" if tutorial else "missing_span")
+	check(not w.blocked(w.player,w.frame.half_size()),"Spawn clears full standing body")
+	settle()
+	if tutorial:
+		if not move(0,-5): return
+		if not shift(1): return
+		if not move(3,6,Vector3.RIGHT): return
+		if not shift(0): return
+		if not move(0,3.5): return
+		if not move(1,-2.5,Vector3.RIGHT): return
+	else:
+		if not move(0,-11.3): return
+	w.interact(w.Grip.Hold.CARRY,aim())
+	if not check(w.grip.held!=null,"Pick up original route's copper key"): return
+	var staging:=4.6 if tutorial else -4.0
+	if not move(0,staging,Vector3.RIGHT): return
+	if not move(1,-2.5,Vector3.RIGHT): return
+	settle()
+	if not shrink(): return
+	if not move(0,staging,Vector3.RIGHT): return
+	if not move(1,0,Vector3.RIGHT): return
+	if not tutorial:
+		if not shift(1): return
+		if not move(3,3,Vector3.RIGHT): return
+		if not shift(0): return
+	if not move(0,10.5 if tutorial else 3,Vector3.RIGHT): return
+	check(w.small_slot_cleared,"Whole key crosses real aperture")
+	if tutorial:
+		if not shift(1): return
+		if not move(3,10.1,Vector3.RIGHT): return
+	else:
+		w.interact(w.Grip.Hold.CARRY,Vector3.RIGHT)
+		w.interact(w.Grip.Hold.RESIZE,aim())
+		for i in range(120): tick(Vector3.ZERO,Vector3(1,0.35,0).normalized())
+		if not check(w.box.scale>0.9,"Distant-wall resize restores conductor's reach"): return
+		w.interact(w.Grip.Hold.RESIZE,Vector3.RIGHT); w.interact(w.Grip.Hold.CARRY,aim())
+		if not move(0,6.2,Vector3.RIGHT): return
+	for i in range(120): tick(Vector3.ZERO,w.frame.to_view(w.cradle_position-w.eye()).normalized())
+	w.interact(w.Grip.Hold.CARRY,w.frame.to_view(w.cradle_position-w.eye()).normalized())
+	print("Dock ",w.experience_id,": ",w.docked," key ",w.box.position," player ",w.player," message ",w.message)
+	if not check(w.docked,"Real release docks in adapted teammate receiver"): return
+	check(not w.circuit_on,"Indexed key alone cannot close contacts")
+	for i in range(60): w.turn(0.75)
+	if not check(w.circuit_on,"XW rotation intersects actual contact geometry"): return
+	check(w.lamps.size()==(1 if tutorial else 2),"Original one/two-contact design retained")
+	var path:="/tmp/teammate-route-%s.cfg" % w.experience_id
+	check(Save.write(path,w,"guided")==OK,"Separate route save writes")
+	check(not Save.read(path,Catalog.create(w.experience_id)).is_empty(),"Route restores own schema")
+	check(Save.read(path,Catalog.create("relay")).is_empty(),"Teammate save cannot load into Relay")
+	DirAccess.remove_absolute(path)
+	w.remember(); var state:Dictionary=w.snapshot(); w.player=Vector4.ZERO; w.recover()
+	check(w.player==state.player and w.circuit_on and w.docked,"Recovery keeps key, player and receiver coherent")
+	if tutorial:
+		if not move(3,13.4,Vector3.RIGHT): return
+	else:
+		if not move(1,-2.5): return
+		if not move(0,13): return
+		if not move(1,0): return
+		if not move(0,17.4): return
+	check(w.won and not w.preset_used,"Complete teammate route using only motor, grips and frame requests")
+	print("Completed ",w.experience_id," in ",w.elapsed," simulated seconds; shifts ",w.shifts)
+func run()->void:
+	route(true); route(false)
+	# Independently exercise all four freely requested frames in each layout.
+	for id in ["pip","missing_span"]:
+		w=Catalog.create(id)
+		for mode in [1,2,3,0]:
+			shift(mode)
+			check(w.frame.gravity==w.Frame.priority_axis(mode),"All routes use the shared gravity/frame convention")
+	print("Teammate routes: ",checks," checks / ",failures," failures")
+	quit(1 if failures else 0)
