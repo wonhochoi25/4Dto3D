@@ -38,6 +38,7 @@ var menu_controls:Label
 var menu_feedback:Label
 var reviewed_card:=-1
 var guide_enabled:=true
+const PIP_UI_SCALE:=2.0/3.0
 var save_path:=Save.PATH
 const CONTROLS="WASD / mouse · walk / look    Space · jump    Double-tap W · sprint\n1 XYZ · 2 XZW · 3 XYW · 4 YZW    F · inspect / orbit    X · X-ray\nT · carry / put down    G · resize / commit    ← / → · rotate docked key    U · unseat\nV · slice/projection exhibit    C · material blend    M · math    H · detailed steps\nO · normal / slow / instant transition    P / Esc · menu    B · recover    R · restart\nF1–F4 · presenter station presets    F8 · clean view (toggle back for controls)"
 func label(parent:Node,text:String,size:int=18)->Label:
@@ -88,6 +89,7 @@ func _ready()->void:
 	button(list,"Main menu",func(): leave_for("res://game/main.tscn"))
 	label(list,"Built together: teammate Pip / Missing Span mechanics + Folded Relay runtime.\n4D transforms, slicing, materials and inspection share one rule set.",14)
 	pip_panel=PanelContainer.new(); root.add_child(pip_panel); pip_panel.position=Vector2(24,222); pip_panel.size.x=740; pip_panel.add_theme_stylebox_override("panel",panel_style()); pip_panel.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	pip_panel.scale=Vector2.ONE*PIP_UI_SCALE
 	var pip_content:=VBoxContainer.new(); pip_panel.add_child(pip_content)
 	pip_label=label(pip_content,"",18); pip_label.custom_minimum_size.x=700; pip_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	if experience=="pip":
