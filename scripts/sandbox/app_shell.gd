@@ -35,12 +35,17 @@ func _ready() -> void:
 	school.text = "Learn with Pip"
 	style_tab_button(school)
 	bar.add_child(school)
-	school.pressed.connect(func(): get_tree().change_scene_to_file("res://levels/survey_school.tscn"))
+	school.pressed.connect(func(): preload("res://game/frontend/run_options.gd").mode="guided"; get_tree().change_scene_to_file("res://game/levels/pip/pip.tscn"))
 	var play_level := Button.new()
-	play_level.text = "Play The Missing Span"
+	play_level.text = "Presentation mode"
 	style_tab_button(play_level)
 	bar.add_child(play_level)
-	play_level.pressed.connect(func(): get_tree().change_scene_to_file("res://hybrid/missing_span.tscn"))
+	play_level.pressed.connect(func(): preload("res://game/frontend/run_options.gd").mode="presentation"; get_tree().change_scene_to_file("res://game/levels/relay/relay.tscn"))
+	var game_menu := Button.new()
+	game_menu.text = "All levels"
+	style_tab_button(game_menu)
+	bar.add_child(game_menu)
+	game_menu.pressed.connect(func(): get_tree().change_scene_to_file("res://game/main.tscn"))
 	tabs = HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 6)
 	scroll.add_child(tabs)

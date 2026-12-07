@@ -8,4 +8,4 @@ if [[ ! -x "$SEAM_GODOT_BIN" ]]; then
   print 'Godot was not found. Open project.godot in Godot and press F5.'
   exit 1
 fi
-exec "$SEAM_GODOT_BIN" --path "$SEAM_PROJECT_DIR" --rendering-method gl_compatibility --windowed res://game/main.tscn "$@"
+exec "$SEAM_GODOT_BIN" --path "$SEAM_PROJECT_DIR" --rendering-method gl_compatibility --windowed --resolution 1440x900 res://game/main.tscn "$@"
