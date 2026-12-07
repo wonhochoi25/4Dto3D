@@ -1,5 +1,9 @@
 # SEAM — coordinate frames and changing gravity
 
+**Presentation version:** run `showcase/presentation_relay.tscn` with F6 or select **Presentation showcase · four exhibits** in the menu. [Walkthrough and controls](showcase/README.md).
+
+**New standalone level:** choose **The Folded Relay · complete level** in the menu, or run `relay/folded_relay.tscn` with F6. See [its controls and implementation notes](relay/README.md). Its free switching and T/G cargo controls are specific to that level; the original chambers below keep their existing rules.
+
 Open `project.godot` in Godot and press **F5**, or double-click `game/launch.command` on macOS. Enter starts the room. Direct review: `game/launch.command -- --room 2` (1–3). The old demo remains at `hybrid/training.tscn`; the lab remains at `scenes/app.tscn` (F6).
 
 This version restores the demo's coordinate-system mechanic. **Switching preserves every player X/Y/Z/W coordinate.** Held cells travel with the player into the new frame and stay centered in its visible slice. It changes the three visible/movable axes and which axis is down. W changes continuously through ordinary walking when it is a horizontal axis in the current system. There are no W-layer teleports.
