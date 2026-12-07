@@ -98,6 +98,8 @@ func build_ui() -> void:
 	for i in range(3):
 		var index := i
 		chapter_buttons.append(button(list, ["01  The Wall Is a Floor", "02  A Different Depth", "03  Above and Beside"][i], func(): load_room(index)))
+	button(list, "Presentation showcase · four exhibits", func(): get_tree().change_scene_to_file("res://game/showcase/presentation_relay.tscn"))
+	button(list, "The Folded Relay · complete level", func(): get_tree().change_scene_to_file("res://game/relay/folded_relay.tscn"))
 	label(list, "No timer pressure. H reveals optional hints.\nProgress saves when you complete a chamber.", 15, Color("8dabc0"))
 
 func load_room(index: int) -> void:
