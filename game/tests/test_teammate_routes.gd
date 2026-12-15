@@ -85,6 +85,10 @@ func route(tutorial:bool)->void:
 	w.interact(w.Grip.Hold.CARRY,w.frame.to_view(w.cradle_position-w.eye()).normalized())
 	print("Dock ",w.experience_id,": ",w.docked," key ",w.box.position," player ",w.player," message ",w.message)
 	if not check(w.docked,"Real release docks in adapted teammate receiver"): return
+	if tutorial:
+		var final_state:Dictionary=w.snapshot()
+		check(not w.request_frame(2) and not w.request_frame(3),"Unrelated frames cannot be committed in final tutorial room")
+		check(w.player==final_state.player and w.box.position==final_state.key and w.frame.mode==final_state.mode and not w.transitioning and w.message.contains("XZW (2) and XYZ (1)"),"Rejected final-room turns preserve physics and explain the route")
 	check(not w.circuit_on,"Indexed key alone cannot close contacts")
 	for i in range(60): w.turn(0.75)
 	if not check(w.circuit_on,"XW rotation intersects actual contact geometry"): return
@@ -107,10 +111,14 @@ func route(tutorial:bool)->void:
 	print("Completed ",w.experience_id," in ",w.elapsed," simulated seconds; shifts ",w.shifts)
 func run()->void:
 	route(true); route(false)
-	# Independently exercise all four freely requested frames in each layout.
+	# The tutorial commits only its taught frames; the next level remains free.
 	for id in ["pip","missing_span"]:
 		w=Catalog.create(id)
-		for mode in [1,2,3,0]:
+		if id=="pip":
+			var start_state:Dictionary=w.snapshot()
+			check(not w.request_frame(2) and not w.request_frame(3),"Unrelated frames cannot be committed at the hidden doorway")
+			check(w.player==start_state.player and w.box.position==start_state.key and w.frame.mode==start_state.mode and not w.transitioning and w.message.contains("XZW (2) to follow W"),"Rejected doorway turns preserve physics and explain the lesson")
+		for mode in ([1,0] if id=="pip" else [1,2,3,0]):
 			shift(mode)
 			check(w.frame.gravity==w.Frame.priority_axis(mode),"All routes use the shared gravity/frame convention")
 	print("Teammate routes: ",checks," checks / ",failures," failures")

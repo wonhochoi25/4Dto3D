@@ -16,8 +16,10 @@ var local_lights:Array[OmniLight3D]=[]
 var fixture_emitters:Array=[]
 var doorway_echo:=MeshInstance3D.new()
 var doorway_trail:=MeshInstance3D.new()
+var doorway_pulse:=MeshInstance3D.new()
 var doorway_echo_material:=StandardMaterial3D.new()
 var doorway_trail_material:=StandardMaterial3D.new()
+var doorway_pulse_material:=StandardMaterial3D.new()
 var doorway_tag:=Label3D.new()
 var preview_enabled:=false
 var preview_target_mode:=-1
@@ -28,6 +30,12 @@ var preview_surfaces:Array=[]
 var preview_axis_nodes:Array[MeshInstance3D]=[]
 var preview_axis_labels:Array[Label3D]=[]
 var preview_axis_materials:Array[StandardMaterial3D]=[]
+var gauge_target:=Hull.new()
+var gauge_key:=Hull.new()
+var power_trail:=MeshInstance3D.new()
+var power_pulse:=MeshInstance3D.new()
+var power_started_msec:=0
+var power_was_on:=false
 var slice_vertices:=0
 var slice_triangles:=0
 var last_cost_usec:=0
@@ -35,7 +43,7 @@ func _ready()->void:
 	super()
 	# Tutorial wayfinding: outline the doorway from its hidden W slice, then
 	# show a path along W once that axis becomes visible.
-	for material in [doorway_echo_material,doorway_trail_material]:
+	for material in [doorway_echo_material,doorway_trail_material,doorway_pulse_material]:
 		material.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
 		material.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
 		material.no_depth_test=true
@@ -44,8 +52,21 @@ func _ready()->void:
 		material.emission_energy_multiplier=0.7
 	doorway_echo.mesh=ImmediateMesh.new(); doorway_echo.material_override=doorway_echo_material; doorway_echo.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(doorway_echo)
 	doorway_trail.mesh=ImmediateMesh.new(); doorway_trail.material_override=doorway_trail_material; doorway_trail.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(doorway_trail)
+	doorway_pulse.mesh=ImmediateMesh.new(); doorway_pulse.material_override=doorway_pulse_material; doorway_pulse.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(doorway_pulse)
+	doorway_pulse_material.albedo_color=Color("b4ffe1")
+	doorway_pulse_material.emission_energy_multiplier=1.4
 	doorway_tag.billboard=BaseMaterial3D.BILLBOARD_ENABLED; doorway_tag.no_depth_test=true; doorway_tag.font_size=24; doorway_tag.pixel_size=0.0035; doorway_tag.outline_size=5; add_child(doorway_tag)
 	_create_preview_axes(preview_axis_nodes,preview_axis_labels,preview_axis_materials,Color("55e8e0"))
+	for gauge in [gauge_target,gauge_key]:
+		add_child(gauge)
+		gauge.face_material.no_depth_test=true
+		gauge.edge_material.no_depth_test=true
+	for line in [power_trail,power_pulse]:
+		line.mesh=ImmediateMesh.new()
+		line.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(line)
+	power_trail.material_override=_preview_line_material(Color(0.25,0.85,0.58,0.55))
+	power_pulse.material_override=_preview_line_material(Color(0.55,1.0,0.69,1.0))
 	add_child(destination_ghost)
 	add_child(contact_leaders)
 	var leader_material:=StandardMaterial3D.new(); leader_material.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED; leader_material.albedo_color=Color("9adbd7"); leader_material.no_depth_test=true; contact_leaders.material_override=leader_material
@@ -192,6 +213,8 @@ func sync(w:RefCounted)->void:
 	update_contact_hints(w,b)
 	update_doorway_guide(w,b)
 	update_frame_preview(w)
+	update_sizing_gauge(w,b)
+	update_power_circuit(w,b)
 	last_cost_usec=Time.get_ticks_usec()-started
 
 func _preview_line_material(color:Color)->StandardMaterial3D:
@@ -251,6 +274,7 @@ func _render_preview_layer(w:RefCounted,walls:Array[Dictionary],candidate:Dictio
 		_hide_preview_layer(surfaces,axis_nodes,axis_labels); return
 	var fade:=smoothstep(0.0,0.15,strength)
 	var opacity:=fade*0.34
+	var doorway_focus:bool=w.experience_id=="pip" and w.cell==0 and preview_target_mode==1
 	var index:=0
 	for wall in walls:
 		if wall.role=="light_housing": continue
@@ -262,7 +286,11 @@ func _render_preview_layer(w:RefCounted,walls:Array[Dictionary],candidate:Dictio
 		var points:=Slice.intersect(vertices,shape.edges,candidate.normal,candidate.normal.dot(w.player),candidate.rows,w.player)
 		var ghost=surfaces[index]
 		ghost.visible=not points.is_empty()
-		if ghost.visible: ghost.render({"visible":true,"color":tint,"show_edges":true,"opacity":opacity},points)
+		if ghost.visible:
+			var is_doorway:bool=doorway_focus and wall.role=="bulkhead" and absf(center.x)<0.5
+			var ghost_color:=Color("9affd9") if is_doorway else tint
+			var ghost_opacity:=fade*0.60 if is_doorway else fade*0.09 if doorway_focus else opacity
+			ghost.render({"visible":true,"color":ghost_color,"show_edges":true,"opacity":ghost_opacity},points)
 		index+=1
 	for i in range(index,surfaces.size()): surfaces[i].visible=false
 	var turn_vector:Vector4=candidate.turn_direction
@@ -299,12 +327,23 @@ func update_doorway_guide(w:RefCounted,b:Dictionary)->void:
 	# Keep the cue local to the doorway lesson. It appears after Pip's first
 	# marker, before the player crosses the wall at X=0.
 	var in_lesson:bool=w.experience_id=="pip" and w.cell==0 and w.player.x>=-5.5 and w.player.x<0.5 and not w.transitioning
-	var show_echo:bool=in_lesson and w.frame.hidden()==3
-	var show_trail:bool=in_lesson and w.frame.hidden()==1 and absf(w.player.x+5.0)<2.2 and absf(w.player.y)<1.6
+	var outside_band:bool=w.player.w<3.9 or w.player.w>8.1
+	var q_doorway:bool=preview_enabled and preview_target_mode==1 and preview_progress>0.05
+	var show_start_pulse:bool=w.experience_id=="pip" and w.cell==0 and w.player.x<-5.5 and w.frame.mode==0 and not w.transitioning
+	var show_echo:bool=in_lesson and outside_band and w.frame.hidden()==3 and not q_doorway
+	var show_trail:bool=in_lesson and outside_band and (w.frame.hidden()==1 or q_doorway) and absf(w.player.x+5.0)<2.2 and absf(w.player.y)<1.6
 	var echo_lines:=PackedVector3Array()
 	var trail_lines:=PackedVector3Array()
+	var moving_pulse:=PackedVector3Array()
 	doorway_tag.visible=false
-	if show_echo:
+	if show_start_pulse:
+		var along:float=fmod(Time.get_ticks_msec()*0.0022,7.8)
+		if along<7.0:
+			var start:=Vector4(-12.0+along,0,0.09,0)
+			var end:=Vector4(minf(start.x+0.55,-5.0),0,0.09,0)
+			moving_pulse.append(FrameTween.project(start-w.player,b.rows))
+			moving_pulse.append(FrameTween.project(end-w.player,b.rows))
+	elif show_echo:
 		# This is the aperture in the W=6 slice, projected with the player's
 		# current XYZ basis over the solid wall in the current slice.
 		var corners:Array[Vector4]=[
@@ -323,6 +362,8 @@ func update_doorway_guide(w:RefCounted,b:Dictionary)->void:
 	elif show_trail:
 		# In XZW, W is a rendered direction. Pulse short dashes along the
 		# existing turquoise stripe from the player's W to the doorway center.
+		var trail_rows:Array[Vector4]=b.rows
+		if q_doorway: trail_rows=_preview_basis(w).rows
 		var start_w:float=float(w.player.w)
 		var target_w:float=6.0
 		var delta_w:float=target_w-start_w
@@ -333,20 +374,82 @@ func update_doorway_guide(w:RefCounted,b:Dictionary)->void:
 			var end_t:=minf(t+0.24,length)
 			var a:=Vector4(-4.9,0,0.075,start_w+direction*t)
 			var z:=Vector4(-4.9,0,0.075,start_w+direction*end_t)
-			trail_lines.append(FrameTween.project(a-w.player,b.rows))
-			trail_lines.append(FrameTween.project(z-w.player,b.rows))
+			trail_lines.append(FrameTween.project(a-w.player,trail_rows))
+			trail_lines.append(FrameTween.project(z-w.player,trail_rows))
 			t+=0.46
+		if length>0.15:
+			var pulse_t:float=fmod(Time.get_ticks_msec()*0.0025,length+0.7)
+			if pulse_t<length:
+				var pulse_a:=Vector4(-4.9,0,0.09,start_w+direction*pulse_t)
+				var pulse_b:=Vector4(-4.9,0,0.09,start_w+direction*minf(pulse_t+0.40,length))
+				moving_pulse.append(FrameTween.project(pulse_a-w.player,trail_rows))
+				moving_pulse.append(FrameTween.project(pulse_b-w.player,trail_rows))
 		var pulse:=0.72+0.22*sin(Time.get_ticks_msec()*0.004)
 		doorway_trail_material.albedo_color=Color(0.34,1.0,0.84,pulse)
-		var tag_point:=FrameTween.project(Vector4(-4.9,0.075,0.075,target_w)-w.player,b.rows)
+		var tag_point:=FrameTween.project(Vector4(-4.9,0.075,0.075,target_w)-w.player,trail_rows)
 		doorway_tag.text="FOLLOW W → 6"
 		doorway_tag.position=tag_point+Vector3(0,0.38,0)
 		doorway_tag.modulate=Color(0.55,1.0,0.88,pulse)
 		doorway_tag.visible=true
 	_update_line_mesh(doorway_echo,echo_lines)
 	_update_line_mesh(doorway_trail,trail_lines)
+	_update_line_mesh(doorway_pulse,moving_pulse)
+	doorway_pulse_material.albedo_color=Color("ffdfa0") if show_start_pulse else Color("b4ffe1")
 	doorway_echo.visible=show_echo
 	doorway_trail.visible=show_trail
+	doorway_pulse.visible=show_trail or show_start_pulse
+
+func _gauge_slice(center:Vector4,half:Vector4,w:RefCounted,b:Dictionary)->PackedVector3Array:
+	var vertices:Array[Vector4]=[]
+	for vertex in shape.vertices: vertices.append(center+vertex*half)
+	return Slice.intersect(vertices,shape.edges,b.normal,b.normal.dot(w.player),b.rows,w.player)
+
+func update_sizing_gauge(w:RefCounted,b:Dictionary)->void:
+	var active:bool=w.experience_id=="pip" and w.cell==1 and not w.transitioning and w.player.distance_to(Vector4(6.0,-2.5,0.85,6.0))<7.5
+	gauge_target.visible=false
+	gauge_key.visible=false
+	if not active: return
+	# The board repeats the slot's limiting Y width and W band. Its live key
+	# silhouette uses the real scale; both are centered here so this station
+	# teaches size independently from later slot alignment.
+	var center:=Vector4(7.55,-2.5,2.1,6.0)
+	var aperture:=_gauge_slice(center,Vector4(0.025,0.75,1.25,2.6),w,b)
+	var key_half:Vector4=w.box.half_extents()
+	var silhouette:=_gauge_slice(center+Vector4(-0.06,0,0,0),Vector4(0.025,key_half.y,key_half.z,key_half.w),w,b)
+	gauge_target.visible=not aperture.is_empty()
+	gauge_key.visible=not silhouette.is_empty()
+	if gauge_target.visible:
+		gauge_target.render({"visible":true,"color":Color("83e9df"),"show_edges":true,"opacity":0.65},aperture)
+		gauge_target.surface.visible=false
+	if gauge_key.visible:
+		var fits:bool=key_half.y<=0.75 and key_half.w<=2.6
+		var color:=Color("72f5a3") if fits else Color("ffad69")
+		gauge_key.render({"visible":true,"color":color,"show_edges":true,"opacity":0.9},silhouette)
+		gauge_key.surface.visible=false
+
+func update_power_circuit(w:RefCounted,b:Dictionary)->void:
+	var powered:bool=w.experience_id=="pip" and w.circuit_on
+	if powered and not power_was_on: power_started_msec=Time.get_ticks_msec()
+	power_was_on=powered
+	power_trail.visible=powered and w.frame.mode==1 and not w.transitioning
+	power_pulse.visible=power_trail.visible
+	if not power_trail.visible: return
+	var elapsed:float=float(Time.get_ticks_msec()-power_started_msec)*0.001
+	var end_w:float=10.1+3.5*smoothstep(0.0,1.2,elapsed)
+	var origin:=Vector4(13.1,0,0.10,10.1)
+	var base:=PackedVector3Array([
+		FrameTween.project(origin-w.player,b.rows),
+		FrameTween.project(Vector4(13.1,0,0.10,end_w)-w.player,b.rows)])
+	if elapsed>1.2:
+		base.append(FrameTween.project(Vector4(13.1,0,0.10,13.6)-w.player,b.rows))
+		base.append(FrameTween.project(Vector4(13.1,0,2.6,13.6)-w.player,b.rows))
+	_update_line_mesh(power_trail,base)
+	var pulse_w:float=10.1+fmod(elapsed*2.4,3.9)
+	var pulse:=PackedVector3Array()
+	if pulse_w<13.6:
+		pulse.append(FrameTween.project(Vector4(13.1,0,0.12,pulse_w)-w.player,b.rows))
+		pulse.append(FrameTween.project(Vector4(13.1,0,0.12,minf(pulse_w+0.38,13.6))-w.player,b.rows))
+	_update_line_mesh(power_pulse,pulse)
 
 func _update_line_mesh(instance:MeshInstance3D,vertices:PackedVector3Array)->void:
 	var mesh:=instance.mesh as ImmediateMesh

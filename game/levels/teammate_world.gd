@@ -15,6 +15,13 @@ func _init(is_tutorial:=true)->void:
 	lamps=[false] if tutorial else [false,false]
 	super(config)
 	message="I'm Pip. Follow my light; H offers a practical hint."
+func request_frame(mode:int,forward:=Vector3.RIGHT)->bool:
+	# The tutorial teaches the two frames used by its doorway, slot and W route.
+	# Q may still preview every frame; only committing an unrelated one is blocked.
+	if tutorial and not transitioning and not won and mode in [2,3]:
+		message="This lesson uses XZW (2) to follow W, then XYZ (1) to cross." if cell==0 else "This route uses XZW (2) and XYZ (1)." if cell==3 else "This lesson uses XYZ (1) and XZW (2)."
+		return false
+	return super(mode,forward)
 func contact_probes()->Array:
 	return contact_offsets
 func _update_progress()->void:
@@ -56,7 +63,10 @@ func pip_text(depth:int)->String:
 	if grip.hold==Grip.Hold.RESIZE:
 		return "G keeps apparent size: approach the board to shrink; aim toward a distant surface to enlarge. G again commits, then T carries." if depth<2 else "For the slot, commit at 0.55–0.62. Missing Span needs enlargement afterward to 0.78–1.05; the tutorial uses the same small key at its receiver."
 	if tutorial:
-		if cell==0: return ["I'm Pip. Follow the copper rail to the turquoise marker. F lets you inspect the doorway's hidden W band.","Press 2 to make W a walking direction. Switching alone keeps your position; walk along the turquoise stripe, then press 1.","Facing +X: press 2 / XZW and hold D until W≈6. Press 1 / XYZ and walk through the doorway at X0.","The doorway band is W≈3.9–8.1; aim for its center, W6. You may change dimensions wherever the standing body has clearance."][depth]
+		if cell==0:
+			if player.w>=3.9 and player.w<=8.1:
+				return "The doorway is open here. In XYZ, walk through it." if frame.mode==0 else "You are in the doorway's W band. Press 1 for XYZ, then walk through."
+			return ["I'm Pip. Follow the copper rail to the turquoise marker. Q previews other axes; Enter switches to the selected axes.","Select XZW in Q and press Enter to make W a walking direction. Walk along the turquoise stripe, then press 1 for XYZ.","Facing +X: in XZW, hold D until W≈6. Press 1 for XYZ and walk through the doorway at X0.","The doorway band is W≈3.9–8.1; aim near W6. Switch between XYZ and XZW wherever your body has clearance."][depth]
 		if cell==1: return ["The copper key is beside the sizing board. Aim + T carries it; aim + G starts the resize grip.","Bring the key near the board beside the turquoise slot. T puts down; G resizes. Step closer until the key fits.","Key: X5 / Y−2.5 / W6. Carry toward X4.6 at Y−2.5, T down → aim + G → approach the wall at X8 → G commit near 0.6.","After G commits, aim + T. Back away to X4.6, return Y toward 0, and pass the slot at X8 with W near 6."][depth]
 		return "Follow the landing's turquoise stripe along W while carrying. The receiver has one contact, so keep your delivery size." if depth<2 else "After the slot, walk to X10.5 / Y0 / W6. Press 2 and strafe along W toward 10.1, facing +X. Aim slightly down at the gold receiver at X13.1 and press T to release."
 	if not small_slot_cleared:
