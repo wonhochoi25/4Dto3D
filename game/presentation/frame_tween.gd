@@ -18,7 +18,9 @@ static func endpoint(mode:int)->Array[Vector4]:
 	if inversions%2: rows[3]=-rows[3]
 	return rows
 func setup(from:int,to:int)->void:
-	source=endpoint(from); target=endpoint(to); rotations.clear()
+	setup_rows(endpoint(from),endpoint(to))
+func setup_rows(from_rows:Array[Vector4],to_rows:Array[Vector4])->void:
+	source=from_rows.duplicate(); target=to_rows.duplicate(); rotations.clear()
 	var working:Array[Vector4]=source.duplicate()
 	for i in range(3):
 		for j in range(3,i,-1):

@@ -1,6 +1,7 @@
 extends "res://game/runtime/slice_view.gd"
 ## Every room solid uses the same general hyperplane intersection as the key.
 const FrameTween=preload("res://game/presentation/frame_tween.gd")
+const Frame=preload("res://game/runtime/frame.gd")
 var surfaces:Array=[]
 var destination_ghost:=Hull.new()
 var contact_hints:=true
@@ -13,11 +14,38 @@ var material_blend:=1.0
 var labels:Array[Label3D]=[]
 var local_lights:Array[OmniLight3D]=[]
 var fixture_emitters:Array=[]
+var doorway_echo:=MeshInstance3D.new()
+var doorway_trail:=MeshInstance3D.new()
+var doorway_echo_material:=StandardMaterial3D.new()
+var doorway_trail_material:=StandardMaterial3D.new()
+var doorway_tag:=Label3D.new()
+var preview_enabled:=false
+var preview_target_mode:=-1
+var preview_progress:=0.0
+var preview_turn:=0.0
+var preview_tween:=FrameTween.new()
+var preview_surfaces:Array=[]
+var preview_axis_nodes:Array[MeshInstance3D]=[]
+var preview_axis_labels:Array[Label3D]=[]
+var preview_axis_materials:Array[StandardMaterial3D]=[]
 var slice_vertices:=0
 var slice_triangles:=0
 var last_cost_usec:=0
 func _ready()->void:
 	super()
+	# Tutorial wayfinding: outline the doorway from its hidden W slice, then
+	# show a path along W once that axis becomes visible.
+	for material in [doorway_echo_material,doorway_trail_material]:
+		material.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+		material.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+		material.no_depth_test=true
+		material.emission_enabled=true
+		material.emission=Color("66e8dc")
+		material.emission_energy_multiplier=0.7
+	doorway_echo.mesh=ImmediateMesh.new(); doorway_echo.material_override=doorway_echo_material; doorway_echo.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(doorway_echo)
+	doorway_trail.mesh=ImmediateMesh.new(); doorway_trail.material_override=doorway_trail_material; doorway_trail.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(doorway_trail)
+	doorway_tag.billboard=BaseMaterial3D.BILLBOARD_ENABLED; doorway_tag.no_depth_test=true; doorway_tag.font_size=24; doorway_tag.pixel_size=0.0035; doorway_tag.outline_size=5; add_child(doorway_tag)
+	_create_preview_axes(preview_axis_nodes,preview_axis_labels,preview_axis_materials,Color("55e8e0"))
 	add_child(destination_ghost)
 	add_child(contact_leaders)
 	var leader_material:=StandardMaterial3D.new(); leader_material.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED; leader_material.albedo_color=Color("9adbd7"); leader_material.no_depth_test=true; contact_leaders.material_override=leader_material
@@ -162,7 +190,171 @@ func sync(w:RefCounted)->void:
 		camera.projection=Camera3D.PROJECTION_PERSPECTIVE; camera.fov=80
 		camera.position=Vector3(0,0.64,0); camera.rotation=Vector3(pitch,yaw,0)
 	update_contact_hints(w,b)
+	update_doorway_guide(w,b)
+	update_frame_preview(w)
 	last_cost_usec=Time.get_ticks_usec()-started
+
+func _preview_line_material(color:Color)->StandardMaterial3D:
+	var mat:=StandardMaterial3D.new(); mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED; mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA; mat.albedo_color=color; mat.no_depth_test=true; mat.emission_enabled=true; mat.emission=color; mat.emission_energy_multiplier=0.8
+	return mat
+
+func _create_preview_axes(nodes:Array[MeshInstance3D],labels:Array[Label3D],materials:Array[StandardMaterial3D],color:Color)->void:
+	for axis in range(4):
+		var axis_node:=MeshInstance3D.new(); axis_node.mesh=ImmediateMesh.new(); var axis_material:=_preview_line_material(color); axis_node.material_override=axis_material; axis_node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(axis_node); nodes.append(axis_node); materials.append(axis_material)
+		var axis_label:=Label3D.new(); axis_label.billboard=BaseMaterial3D.BILLBOARD_ENABLED; axis_label.no_depth_test=true; axis_label.font_size=30; axis_label.pixel_size=0.0035; axis_label.outline_size=5; axis_label.modulate=color; add_child(axis_label); labels.append(axis_label)
+
+func update_frame_preview(w:RefCounted)->void:
+	var active:bool=preview_enabled and preview_target_mode>=0 and w.experience_id=="pip" and not w.transitioning
+	if not active:
+		_hide_preview_layer(preview_surfaces,preview_axis_nodes,preview_axis_labels)
+		return
+	var candidate_walls:Array[Dictionary]=w.nearby_walls(w.player,9.0)
+	var candidate:Dictionary=_preview_basis(w)
+	_render_preview_layer(w,candidate_walls,candidate,preview_progress,preview_surfaces,preview_axis_nodes,preview_axis_labels,preview_axis_materials,Color("55e8e0"))
+
+func _preview_basis(w:RefCounted)->Dictionary:
+	var candidate:Dictionary=preview_tween.sample(smoothstep(0.0,1.0,preview_progress))
+	var direction:=Vector4.ZERO
+	direction[Frame.MODES[preview_target_mode].hidden]=1.0
+	candidate.turn_direction=direction
+	candidate.hidden=w.frame.hidden()
+	return candidate
+
+func begin_frame_preview(w:RefCounted,mode:int)->void:
+	if mode==w.frame.mode: mode=(mode+1)%4
+	preview_target_mode=mode
+	preview_progress=0.0
+	preview_turn=0.0
+	preview_tween.setup(w.frame.mode,mode)
+
+func turn_frame_preview(horizontal_motion:float)->void:
+	# Mouse look also explores a single canonical 4D turn. Opposite turns
+	# cancel; both sides approach the same frame rather than two mirrored maps.
+	preview_turn=clampf(preview_turn-horizontal_motion*0.004,-1.0,1.0)
+	preview_progress=absf(preview_turn)
+
+func advance_frame_preview(dt:float)->void:
+	preview_turn=move_toward(preview_turn,0.0,dt*0.18)
+	preview_progress=absf(preview_turn)
+
+func preview_direction_name(w:RefCounted)->String:
+	return Frame.MODES[preview_target_mode].name if preview_target_mode>=0 else "CHOOSE 1–4"
+
+func _hide_preview_layer(surfaces:Array,axis_nodes:Array[MeshInstance3D],axis_labels:Array[Label3D])->void:
+	for node in surfaces: node.visible=false
+	for node in axis_nodes: node.visible=false
+	for label in axis_labels: label.visible=false
+
+func _render_preview_layer(w:RefCounted,walls:Array[Dictionary],candidate:Dictionary,amount:float,surfaces:Array,axis_nodes:Array[MeshInstance3D],axis_labels:Array[Label3D],axis_materials:Array[StandardMaterial3D],tint:Color)->void:
+	var strength:=clampf(amount,0.0,1.0)
+	if strength<=0.01:
+		_hide_preview_layer(surfaces,axis_nodes,axis_labels); return
+	var fade:=smoothstep(0.0,0.15,strength)
+	var opacity:=fade*0.34
+	var index:=0
+	for wall in walls:
+		if wall.role=="light_housing": continue
+		while surfaces.size()<=index:
+			var hull:=Hull.new(); add_child(hull); hull.face_material.no_depth_test=true; hull.edge_material.no_depth_test=true; surfaces.append(hull)
+		var vertices:Array[Vector4]=[]
+		var center:Vector4=(wall.low+wall.high)*0.5; var half:Vector4=(wall.high-wall.low)*0.5
+		for vertex in shape.vertices: vertices.append(center+vertex*half)
+		var points:=Slice.intersect(vertices,shape.edges,candidate.normal,candidate.normal.dot(w.player),candidate.rows,w.player)
+		var ghost=surfaces[index]
+		ghost.visible=not points.is_empty()
+		if ghost.visible: ghost.render({"visible":true,"color":tint,"show_edges":true,"opacity":opacity},points)
+		index+=1
+	for i in range(index,surfaces.size()): surfaces[i].visible=false
+	var turn_vector:Vector4=candidate.turn_direction
+	for axis in range(4):
+		var contribution:float=absf(turn_vector[axis])
+		if axis==candidate.hidden: contribution=1.0
+		var enabled:bool=contribution>0.08
+		axis_nodes[axis].visible=enabled
+		axis_labels[axis].visible=enabled
+		if not enabled: continue
+		axis_materials[axis].albedo_color=Color(tint.r,tint.g,tint.b,fade*contribution)
+		axis_labels[axis].modulate=Color(tint.r,tint.g,tint.b,fade*contribution)
+		var unit:=Vector4.ZERO; unit[axis]=1.0
+		var axis_direction:Vector3=FrameTween.project(unit,candidate.rows)
+		var endpoint:=axis_direction*1.55
+		var mesh:=axis_nodes[axis].mesh as ImmediateMesh; mesh.clear_surfaces()
+		if axis_direction.length()>0.08:
+			mesh.surface_begin(Mesh.PRIMITIVE_LINES)
+			mesh.surface_add_vertex(Vector3.ZERO); mesh.surface_add_vertex(endpoint)
+			var side:=axis_direction.normalized().cross(Vector3.UP)
+			if side.length_squared()<0.01: side=axis_direction.normalized().cross(Vector3.RIGHT)
+			side=side.normalized()*0.10
+			var back:=endpoint-axis_direction.normalized()*0.25
+			mesh.surface_add_vertex(endpoint); mesh.surface_add_vertex(back+side)
+			mesh.surface_add_vertex(endpoint); mesh.surface_add_vertex(back-side)
+			mesh.surface_end()
+			axis_labels[axis].text=Frame.AXIS_NAMES[axis]
+			axis_labels[axis].position=endpoint*1.14
+		else:
+			axis_labels[axis].text=Frame.AXIS_NAMES[axis]+" · normal"
+			axis_labels[axis].position=Vector3(0.25,0.24,0.0)
+
+func update_doorway_guide(w:RefCounted,b:Dictionary)->void:
+	# Keep the cue local to the doorway lesson. It appears after Pip's first
+	# marker, before the player crosses the wall at X=0.
+	var in_lesson:bool=w.experience_id=="pip" and w.cell==0 and w.player.x>=-5.5 and w.player.x<0.5 and not w.transitioning
+	var show_echo:bool=in_lesson and w.frame.hidden()==3
+	var show_trail:bool=in_lesson and w.frame.hidden()==1 and absf(w.player.x+5.0)<2.2 and absf(w.player.y)<1.6
+	var echo_lines:=PackedVector3Array()
+	var trail_lines:=PackedVector3Array()
+	doorway_tag.visible=false
+	if show_echo:
+		# This is the aperture in the W=6 slice, projected with the player's
+		# current XYZ basis over the solid wall in the current slice.
+		var corners:Array[Vector4]=[
+			Vector4(-0.205,-2.6,0,6.0),Vector4(-0.205,2.6,0,6.0),
+			Vector4(-0.205,2.6,4.2,6.0),Vector4(-0.205,-2.6,4.2,6.0)]
+		for edge in [[0,1],[1,2],[2,3],[3,0]]:
+			echo_lines.append(FrameTween.project(corners[edge[0]]-w.player,b.rows))
+			echo_lines.append(FrameTween.project(corners[edge[1]]-w.player,b.rows))
+		var distance_to_band:=maxf(maxf(3.9-w.player.w,0.0),w.player.w-8.1)
+		var alpha:=lerpf(0.10,0.88,smoothstep(0.0,4.0,distance_to_band))
+		doorway_echo_material.albedo_color=Color(0.35,0.98,0.88,alpha)
+		doorway_tag.text="ECHO · OPEN AT W 6"
+		doorway_tag.position=FrameTween.project(Vector4(-0.205,0,4.55,6.0)-w.player,b.rows)
+		doorway_tag.modulate=Color(0.55,1.0,0.9,alpha)
+		doorway_tag.visible=true
+	elif show_trail:
+		# In XZW, W is a rendered direction. Pulse short dashes along the
+		# existing turquoise stripe from the player's W to the doorway center.
+		var start_w:float=float(w.player.w)
+		var target_w:float=6.0
+		var delta_w:float=target_w-start_w
+		var direction:float=1.0 if delta_w>=0 else -1.0
+		var length:float=absf(delta_w)
+		var t:float=0.0
+		while t<length:
+			var end_t:=minf(t+0.24,length)
+			var a:=Vector4(-4.9,0,0.075,start_w+direction*t)
+			var z:=Vector4(-4.9,0,0.075,start_w+direction*end_t)
+			trail_lines.append(FrameTween.project(a-w.player,b.rows))
+			trail_lines.append(FrameTween.project(z-w.player,b.rows))
+			t+=0.46
+		var pulse:=0.72+0.22*sin(Time.get_ticks_msec()*0.004)
+		doorway_trail_material.albedo_color=Color(0.34,1.0,0.84,pulse)
+		var tag_point:=FrameTween.project(Vector4(-4.9,0.075,0.075,target_w)-w.player,b.rows)
+		doorway_tag.text="FOLLOW W → 6"
+		doorway_tag.position=tag_point+Vector3(0,0.38,0)
+		doorway_tag.modulate=Color(0.55,1.0,0.88,pulse)
+		doorway_tag.visible=true
+	_update_line_mesh(doorway_echo,echo_lines)
+	_update_line_mesh(doorway_trail,trail_lines)
+	doorway_echo.visible=show_echo
+	doorway_trail.visible=show_trail
+
+func _update_line_mesh(instance:MeshInstance3D,vertices:PackedVector3Array)->void:
+	var mesh:=instance.mesh as ImmediateMesh
+	mesh.clear_surfaces()
+	if vertices.is_empty(): return
+	mesh.surface_begin(Mesh.PRIMITIVE_LINES)
+	for vertex in vertices: mesh.surface_add_vertex(vertex)
+	mesh.surface_end()
 
 func update_contact_hints(w:RefCounted,b:Dictionary)->void:
 	var enabled:bool=contact_hints and w.cell==3 and not w.transitioning and w.player.distance_to(w.cradle_position)<9

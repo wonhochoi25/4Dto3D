@@ -36,11 +36,12 @@ var mode_button:Button
 var pip_button:Button
 var menu_controls:Label
 var menu_feedback:Label
+var preview_label:Label
 var reviewed_card:=-1
 var guide_enabled:=true
 const PIP_UI_SCALE:=2.0/3.0
 var save_path:=Save.PATH
-const CONTROLS="WASD / mouse · walk / look    Space · jump    Double-tap W · sprint\n1 XYZ · 2 XZW · 3 XYW · 4 YZW    F · inspect / orbit    X · X-ray\nT · carry / put down    G · resize / commit    ← / → · rotate docked key    U · unseat\nV · slice/projection exhibit    C · material blend    M · math    H · detailed steps\nO · normal / slow / instant transition    P / Esc · menu    B · recover    R · restart\nF1–F4 · presenter station presets    F8 · clean view (toggle back for controls)"
+const CONTROLS="WASD / mouse · walk / look    Space · jump    Double-tap W · sprint\n1 XYZ · 2 XZW · 3 XYW · 4 YZW    F · inspect / orbit    Q · first-person 4D echo\nIn echo mode: mouse turns the ghost · Tab cycles its frame · Enter switches to that frame · Q close\nX · X-ray    T · carry / put down    G · resize / commit    ← / → · rotate docked key    U · unseat\nV · slice/projection exhibit    C · material blend    M · math    H · detailed steps\nO · normal / slow / instant transition    P / Esc · menu    B · recover    R · restart\nF1–F4 · presenter station presets    F8 · clean view (toggle back for controls)"
 func label(parent:Node,text:String,size:int=18)->Label:
 	var l:=Label.new(); parent.add_child(l); l.text=text; l.add_theme_font_size_override("font_size",size); l.add_theme_color_override("font_color",Color("d9eaf2")); l.add_theme_color_override("font_shadow_color",Color("06121e")); l.add_theme_constant_override("shadow_outline_size",5); l.mouse_filter=Control.MOUSE_FILTER_IGNORE; return l
 func button(parent:Node,text:String,action:Callable)->Button:
@@ -56,6 +57,7 @@ func _ready()->void:
 	var root:=Control.new(); layer.add_child(root); root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); root.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	header=label(root,"",22); header.position=Vector2(24,20)
 	objective=label(root,"",18); objective.position=Vector2(24,112); objective.size.x=740; objective.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	preview_label=label(root,"",17); preview_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP); preview_label.offset_left=-390; preview_label.offset_right=390; preview_label.offset_top=54; preview_label.offset_bottom=124; preview_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER; preview_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	status=label(root,"",17); status.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE); status.offset_left=24; status.offset_right=-24; status.offset_top=-132
 	cross=label(root,"+",24); cross.set_anchors_and_offsets_preset(Control.PRESET_CENTER); cross.offset_left=-7; cross.offset_top=-15
 	var bar:=HBoxContainer.new(); root.add_child(bar); bar.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT); bar.offset_left=-430; bar.offset_top=20
@@ -119,6 +121,7 @@ func load_bookmark(station:int)->void:
 	world.bookmark(station); view.revision=""; view.yaw=-PI/2; view.pitch=0; view.survey=false; specimen.hide(); resume()
 func toggle_survey()->void:
 	if paused or specimen.visible: return
+	view.preview_enabled=false
 	view.survey=not view.survey; jumping=false; sprint.reset(); orbiting=false
 	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE if view.survey else Input.MOUSE_MODE_CAPTURED
 func toggle_specimen()->void:
@@ -161,6 +164,9 @@ func fit_message()->String:
 
 func update_ui()->void:
 	view.contact_hints=not clean and not paused and not specimen.visible
+	preview_label.visible=experience=="pip" and view.preview_enabled and not paused and not specimen.visible
+	if preview_label.visible:
+		preview_label.text="4D ECHO · %s\nMouse turns ghost · Tab cycles frame · Enter switches to selected frame · Q close" % view.preview_direction_name(world)
 	ruler.world=world; ruler.visible=view.survey and not paused and not specimen.visible and not clean; ruler.queue_redraw()
 	mode_button.text="Mode: %s · switch to %s" % ["Presentation" if presentation_mode else "Guided play","Guided play" if presentation_mode else "Presentation"]
 	pip_button.text="Pip commentary: "+("On" if guide_enabled else "Off")
@@ -188,8 +194,12 @@ func update_ui()->void:
 
 func _physics_process(dt:float)->void:
 	if not paused and not specimen.visible and get_window().has_focus():
+		if view.preview_enabled and view.preview_target_mode>=0:
+			view.advance_frame_preview(dt)
 		if world.transitioning:
 			world.advance_transition(dt); jumping=false
+			if view.preview_enabled and not world.transitioning and view.preview_target_mode<0:
+				view.begin_frame_preview(world,(world.frame.mode+1)%4)
 		elif not view.survey:
 			var local:=Vector3(float(Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_A)),0,float(Input.is_physical_key_pressed(KEY_S))-float(Input.is_physical_key_pressed(KEY_W)))
 			if not Input.is_physical_key_pressed(KEY_W): sprint.release()
@@ -211,6 +221,21 @@ func _unhandled_input(event:InputEvent)->void:
 			if k==KEY_ENTER: resume()
 			return
 		if specimen.visible: return
+		if k==KEY_Q and experience=="pip":
+			if world.transitioning and not view.preview_enabled: return
+			if view.survey: toggle_survey()
+			view.preview_enabled=not view.preview_enabled
+			if view.preview_enabled:
+				view.begin_frame_preview(world,(world.frame.mode+1)%4)
+			return
+		if view.preview_enabled:
+			if k==KEY_ENTER:
+				if view.preview_target_mode>=0 and world.request_frame(view.preview_target_mode,view.forward()):
+					view.preview_target_mode=-1; sprint.reset(); jumping=false
+				return
+			if k==KEY_TAB:
+				if not world.transitioning: view.begin_frame_preview(world,(view.preview_target_mode+1)%4)
+				return
 		match k:
 			KEY_COMMA: review_card(-1)
 			KEY_PERIOD: review_card(1)
@@ -225,7 +250,9 @@ func _unhandled_input(event:InputEvent)->void:
 			KEY_B: world.recover(); jumping=false; sprint.reset()
 			KEY_R: restart()
 			KEY_1,KEY_2,KEY_3,KEY_4:
-				if world.request_frame(k-KEY_1,view.forward()): sprint.reset(); jumping=false
+				if world.request_frame(k-KEY_1,view.forward()):
+					if view.preview_enabled: view.preview_target_mode=-1
+					sprint.reset(); jumping=false
 			KEY_T,KEY_G:
 				if not view.survey: world.interact(world.Grip.Hold.CARRY if k==KEY_T else world.Grip.Hold.RESIZE,view.forward())
 			KEY_U:
@@ -242,10 +269,12 @@ func _unhandled_input(event:InputEvent)->void:
 	if event is InputEventMouseMotion and not paused and not specimen.visible:
 		if view.survey and orbiting:
 			view.orbit_yaw-=event.relative.x*0.006; view.orbit_pitch=clampf(view.orbit_pitch+event.relative.y*0.006,-1.45,1.45)
-		elif not view.survey and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED and not world.transitioning: view.look(event.relative)
+		elif not view.survey and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED and not world.transitioning:
+			view.look(event.relative)
+			if view.preview_enabled: view.turn_frame_preview(event.relative.x)
 func _notification(what:int)->void:
 	if what==NOTIFICATION_WM_WINDOW_FOCUS_OUT:
-		paused=true; jumping=false; orbiting=false; sprint.reset(); Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+		paused=true; jumping=false; orbiting=false; sprint.reset(); view.preview_enabled=false; Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
 func _exit_tree()->void: Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
 
 func switch_mode()->void:
