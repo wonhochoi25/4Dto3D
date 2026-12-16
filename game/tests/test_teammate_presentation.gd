@@ -40,6 +40,8 @@ func run()->void:
 		await capture(id+"-entrance")
 		if id=="pip":
 			press(KEY_Q); press(KEY_TAB)
+			game.view.preview_progress=1.0; game.view.sync(game.world)
+			check(game.view.courier_preview_key.visible and not game.view.cargo.visible,"Q projects the cube even when its W coordinate misses the current slice")
 			check(game.view.preview_target_mode==2,"Q still previews an unrelated frame")
 			press(KEY_ENTER)
 			check(not game.world.transitioning and game.view.preview_enabled and game.view.preview_target_mode==2 and game.pip_toast_text.contains("XZW (2) to follow W"),"Enter rejects the unrelated preview with feedback")
@@ -67,14 +69,29 @@ func run()->void:
 		game.world.cancel_transition(); game.world.frame.mode=0
 		game.view.survey=false; game.view.xray=true
 		game.world.player=Vector4(10.5,0,0.852,10.1) if id=="pip" else Vector4(6.2,0,0.852,3)
+		if id=="pip": game.world.frame.mode=1; game.world.courier_started=true; game.world.courier_time=2.5
 		game.world.box.position=game.world.cradle_position; game.world.box.scale=0.6 if id=="pip" else 1.0
-		game.world.docked=true; game.world.cell=3; game.world.revision+=1; game.view.pitch=-0.12
+		game.world.docked=true; game.world.cell=3; game.world.small_slot_cleared=true; game.world.revision+=1; game.view.pitch=-0.12
 		game.update_ui(); game.view.sync(game.world)
-		check(game.view.contact_labels[0].visible and game.view.contact_labels[1].visible==(id!="pip"),"Contact callouts match one/two physical probes")
-		check(game.crown_diagram.visible,"Contact diagram available in both teammate finales")
+		if id=="pip":
+			check(not game.view.courier_slice.visible and not game.view.courier_projection.visible and game.view.courier_sign_board.visible,"Normal slice hides the courier while the room sign remains")
+			press(KEY_Q); game.view.preview_progress=1.0; game.view.sync(game.world)
+			check(game.view.preview_target_mode==0 and game.view.courier_projection.visible and game.view.courier_preview_key.visible and game.view.courier_preview_pads[0].visible and game.view.courier_preview_pads[1].visible,"Q reveals the courier route, carried cube and both pads in XYZ")
+			press(KEY_Q)
+			check(not game.crown_diagram.visible,"Courier lesson does not show the contact wheel")
+			game.world.courier_time=5.5; game.world._update_progress(); game.update_ui(); game.view.sync(game.world)
+			check(game.view.courier_slice.visible and game.world.handoff_started and not game.world.circuit_on,"Courier reappears and starts lifting the cube")
+			game.world.courier_time=7.5; game.world._update_progress(); game.update_ui(); game.view.sync(game.world)
+			check(not game.view.courier_slice.visible and game.world.circuit_on and not game.view.cargo.visible,"Courier and cube leave the ordinary slice together")
+			press(KEY_Q); game.view.preview_progress=1.0; game.view.sync(game.world)
+			check(game.view.courier_preview_key.visible and game.view.courier_projection.visible,"Q keeps the cube and courier visible after both leave the current slice")
+			press(KEY_Q)
+		else:
+			check(game.view.contact_labels[0].visible and game.view.contact_labels[1].visible,"Final contacts show both probes")
+			check(game.crown_diagram.visible,"Contact diagram available for the two-contact finale")
 		await capture(id+"-contacts")
-		game.world.turn(45); game.update_ui(); game.view.sync(game.world)
-		check(game.world.circuit_on,"Renderer and mechanism agree on actual contact state")
+		if id!="pip": game.world.turn(45); game.update_ui(); game.view.sync(game.world)
+		check(game.world.circuit_on,"Final mechanism powers the exit")
 		if id=="pip":
 			game.world.won=true; game.update_ui()
 			check(game.next_level_button.visible,"Next level appears after tutorial completion")

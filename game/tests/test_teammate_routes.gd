@@ -74,6 +74,8 @@ func route(tutorial:bool)->void:
 	if tutorial:
 		if not shift(1): return
 		if not move(3,10.1,Vector3.RIGHT): return
+		check(w.courier_started,"Crossing the lit plate starts the courier in front of the player")
+		if not move(0,13.2,Vector3.RIGHT): return
 	else:
 		w.interact(w.Grip.Hold.CARRY,Vector3.RIGHT)
 		w.interact(w.Grip.Hold.RESIZE,aim())
@@ -90,8 +92,17 @@ func route(tutorial:bool)->void:
 		check(not w.request_frame(2) and not w.request_frame(3),"Unrelated frames cannot be committed in final tutorial room")
 		check(w.player==final_state.player and w.box.position==final_state.key and w.frame.mode==final_state.mode and not w.transitioning and w.message.contains("XZW (2) and XYZ (1)"),"Rejected final-room turns preserve physics and explain the route")
 	check(not w.circuit_on,"Indexed key alone cannot close contacts")
-	for i in range(60): w.turn(0.75)
-	if not check(w.circuit_on,"XW rotation intersects actual contact geometry"): return
+	if tutorial:
+		w.courier_time=2.5; w._update_progress()
+		check(not w.circuit_on and w.docked,"Cube remains on the pad while courier is hidden")
+		w.courier_time=5.5; w._update_progress()
+		check(w.handoff_started and not w.circuit_on,"Courier begins lifting before circuit powers")
+		w.courier_time=6.5; w._update_progress()
+		check(w.box.position.z>1.0 and not w.circuit_on,"Cube moves visibly into courier")
+		w.courier_time=7.5; w._update_progress()
+	else:
+		for i in range(60): w.turn(0.75)
+	if not check(w.circuit_on,"Courier handoff or XW contacts power the exit"): return
 	check(w.lamps.size()==(1 if tutorial else 2),"Original one/two-contact design retained")
 	var path:="/tmp/teammate-route-%s.cfg" % w.experience_id
 	check(Save.write(path,w,"guided")==OK,"Separate route save writes")
@@ -121,5 +132,10 @@ func run()->void:
 		for mode in ([1,0] if id=="pip" else [1,2,3,0]):
 			shift(mode)
 			check(w.frame.gravity==w.Frame.priority_axis(mode),"All routes use the shared gravity/frame convention")
+	w=Catalog.create("pip")
+	w.box.scale=0.6
+	w.box.position=w.courier_pad_position(0)+Vector4(0,0,0.35,0)
+	w.deliver()
+	check(not w.docked and not w.circuit_on and w.message.contains("No handoff"),"Wrong delivery pad rejects cube without powering exit")
 	print("Teammate routes: ",checks," checks / ",failures," failures")
 	quit(1 if failures else 0)

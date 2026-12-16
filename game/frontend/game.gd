@@ -220,16 +220,18 @@ func update_pip_feedback()->void:
 	var fit_state:=""
 	if fit.begins_with("SLOT"):
 		fit_state="large" if fit.contains("too large") else "aligned" if fit.contains("Whole key fits") else "offset"
-	var state:Dictionary={"cell":world.cell,"frame":world.frame.mode,"hold":world.grip.hold,"docked":world.docked,"powered":world.circuit_on,"fit":fit_state}
+	var state:Dictionary={"cell":world.cell,"frame":world.frame.mode,"hold":world.grip.hold,"docked":world.docked,"powered":world.circuit_on,"fit":fit_state,"courier_started":world.courier_started}
 	if pip_observed_state.is_empty():
 		pip_observed_state=state
 		return
 	if state.powered and not pip_observed_state.powered:
-		show_pip_toast("Contact live. Power is travelling to the exit.")
+		show_pip_toast("The cube traveled into hidden Y. Follow the green rail.")
 	elif state.docked and not pip_observed_state.docked:
-		show_pip_toast("Key seated. Turn it toward the orange contact.")
+		show_pip_toast("Right pad. Watch the courier lift the cube; Q shows hidden Y.")
 	elif state.cell>pip_observed_state.cell:
-		show_pip_toast(["","Doorway crossed. Find the sizing gauge.","Slot cleared. Carry the key along W.","Receiver ahead. Set the key on the gold pad."][mini(state.cell,3)])
+		show_pip_toast(["","Doorway crossed. Find the sizing gauge.","Slot cleared. Carry the key along W.","Watch the courier's first trip. Q reveals its route."][mini(state.cell,3)])
+	elif state.courier_started and not pip_observed_state.courier_started:
+		show_pip_toast("The courier is moving. Watch where it reappears.")
 	elif state.frame!=pip_observed_state.frame and not world.transitioning:
 		if state.cell==0 and world.player.w>=3.9 and world.player.w<=8.1:
 			show_pip_toast("The doorway is open. Walk through." if state.frame==0 else "W is aligned. Press 1 for XYZ.")
@@ -244,7 +246,7 @@ func update_pip_feedback()->void:
 
 func update_ui()->void:
 	update_pip_feedback()
-	view.contact_hints=not clean and not paused and not specimen.visible
+	view.contact_hints=experience!="pip" and not clean and not paused and not specimen.visible
 	preview_label.visible=experience=="pip" and view.preview_enabled and not paused and not specimen.visible
 	if preview_label.visible:
 		preview_label.text="4D ECHO · %s\nMouse · turn ghost   Tab · choose axes\nEnter · enter selected axes   Q · close" % view.preview_direction_name(world)
@@ -267,7 +269,7 @@ func update_ui()->void:
 	menu.visible=paused and not intro_active
 	if experience=="pip": intro_panel.visible=paused and intro_active
 	math_panel.visible=math_visible and not paused and not specimen.visible and not clean
-	crown_diagram.world=world; crown_diagram.visible=world.cell==3 and not paused and not specimen.visible and not clean; crown_diagram.queue_redraw()
+	crown_diagram.world=world; crown_diagram.visible=experience!="pip" and world.cell==3 and not paused and not specimen.visible and not clean; crown_diagram.queue_redraw()
 	header.visible=not clean and not paused and not specimen.visible; objective.visible=not clean and not paused and not specimen.visible and (experience!="pip" or not guide_enabled); status.visible=not clean and not paused and not specimen.visible; cross.visible=not view.survey and not paused and not specimen.visible
 	var frame_name:String=world.Frame.MODES[world.frame.mode].name
 	if world.transitioning: frame_name="%s → %s · %.0f%%" % [world.Frame.MODES[world.from_mode].name,world.Frame.MODES[world.to_mode].name,world.transition_time*100]
@@ -282,6 +284,7 @@ func update_ui()->void:
 		technical.text="CONTACT GEOMETRY / XW\nInverse-rotate each probe into key space:\nx′ = W sin θ,  w′ = W cos θ\nInside if max(|x′|, |w′|) ≤ scale\n\nProbes: W offsets −1.2 / +1.2\nScale %.2f · angle %.1f°\nContact A: %s · B: %s\nRotation preserves physical size.\nPhysics: full 4D swept boxes." % [world.box.scale,world.angle,"ON" if world.lamps[0] else "off","ON" if world.lamps.size()>1 and world.lamps[1] else "off"]
 
 	if world.cell==3 and experience!="relay": technical.text="CONTACT GEOMETRY / XW\nActual W offsets: %s\nInverse-rotate probes into key space.\nInside if max(|x′|, |w′|) ≤ scale\nScale %.2f · angle %.1f°\nLit contacts: %s\nRotation preserves size." % [str(world.contact_probes()),world.box.scale,world.angle,str(world.lamps)]
+	if world.cell==3 and experience=="pip": technical.text="4D COURIER / XZW slice\nHidden Y coordinate: %.2f\nCourier loop: %.1f / %.1f s\nSolid: intersection with current Y slice\nQ: projection of full 4D cube, pads and courier\nCube on pad: %s\nNo frame switch is needed here." % [world.courier_position().y,world.courier_phase(),world.COURIER_PERIOD,"yes" if world.docked else "no"]
 
 func _physics_process(dt:float)->void:
 	if not paused and not specimen.visible and get_window().has_focus():
@@ -317,7 +320,7 @@ func _unhandled_input(event:InputEvent)->void:
 			if view.survey: toggle_survey()
 			view.preview_enabled=not view.preview_enabled
 			if view.preview_enabled:
-				view.begin_frame_preview(world,(world.frame.mode+1)%4)
+				view.begin_frame_preview(world,0 if world.cell==3 and world.frame.mode==1 else (world.frame.mode+1)%4)
 			return
 		if view.preview_enabled:
 			if k==KEY_ENTER:
