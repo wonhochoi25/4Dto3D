@@ -229,15 +229,35 @@ func update_pip_feedback()->void:
 	var state:Dictionary={"cell":world.cell,"frame":world.frame.mode,"hold":world.grip.hold,"docked":world.docked,"powered":world.circuit_on,"fit":fit_state,"courier_started":world.courier_started,"pulse_locked":world.pulse_locked}
 	if pip_observed_state.is_empty():
 		pip_observed_state=state
+		return
+	if state.powered and not pip_observed_state.powered:
+		show_pip_toast("Pulse connected. Follow the green W rail past W 13.3.")
+	elif state.pulse_locked and not pip_observed_state.pulse_locked:
+		show_pip_toast("Pulse hit. The cube is returning to this slice.")
+	elif state.courier_started and not pip_observed_state.courier_started:
+		show_pip_toast("The cube is moving through hidden Y. Q shows its full path.")
+	elif state.cell>pip_observed_state.cell:
+		show_pip_toast(["","Doorway crossed. Find the sizing gauge.","Slot cleared. Press 2 for XZW and follow W.","You reached the last room. Put down the small cube near W 10."][mini(state.cell,3)])
+	elif state.frame!=pip_observed_state.frame and not world.transitioning:
+		if state.cell==2 and state.frame==1:
+			show_pip_toast("W is visible. Carry the cube along the turquoise rail to W 10.")
+		elif state.cell==0 and world.player.w>=3.9 and world.player.w<=8.1:
+			show_pip_toast("The doorway is open. Walk through." if state.frame==0 else "W is aligned. Press 1 for XYZ.")
+	elif state.fit!=pip_observed_state.fit and not state.fit.is_empty():
+		show_pip_toast("The key clears the slot." if state.fit=="aligned" else "The key hits the rim. Shrink it at the gauge." if state.fit=="large" else "The key needs a different Y or W alignment.")
+	elif state.hold!=pip_observed_state.hold:
+		if state.hold==world.Grip.Hold.RESIZE: show_pip_toast("Move toward the gauge to shrink the key; press G to keep that size.")
+		elif state.hold==world.Grip.Hold.CARRY: show_pip_toast("T carries the cube at its current size.")
+	pip_observed_state=state
 
 func update_ui()->void:
 	update_pip_feedback()
 	view.contact_hints=experience!="pip" and not clean and not paused and not specimen.visible
 	preview_label.visible=experience=="pip" and view.preview_enabled and not paused and not specimen.visible
-	word_projection.visible=experience=="pip" and world.cell==3 and world.courier_started and not paused and not specimen.visible and not clean
+	word_projection.visible=experience=="pip" and world.courier_started and not paused and not specimen.visible and not clean
 	if word_projection.visible: word_projection.set_phase(world.courier_phase())
 	if preview_label.visible:
-		preview_label.text="4D ECHO · %s\nMouse · turn ghost   Tab · choose axes\nEnter · enter selected axes   Q · close%s" % [view.preview_direction_name(world),"   Left click · phase pulse" if world.cell==3 and world.courier_started else ""]
+		preview_label.text="4D ECHO · %s\nMouse · turn ghost   Tab · choose axes\nEnter · enter selected axes   Q · close%s" % [view.preview_direction_name(world),"   Left click · phase pulse" if world.courier_started else ""]
 	ruler.world=world; ruler.visible=view.survey and not paused and not specimen.visible and not clean; ruler.queue_redraw()
 	mode_button.text="Mode: %s · switch to %s" % ["Presentation" if presentation_mode else "Guided play","Guided play" if presentation_mode else "Presentation"]
 	pip_button.text="Pip commentary: "+("On" if guide_enabled else "Off")
@@ -310,7 +330,7 @@ func _unhandled_input(event:InputEvent)->void:
 			if view.survey: toggle_survey()
 			view.preview_enabled=not view.preview_enabled
 			if view.preview_enabled:
-				view.begin_frame_preview(world,0 if world.cell==3 and world.frame.mode==1 else (world.frame.mode+1)%4)
+				view.begin_frame_preview(world,0 if world.courier_started and world.frame.mode==1 else (world.frame.mode+1)%4)
 			return
 		if view.preview_enabled:
 			if k==KEY_ENTER:
@@ -349,7 +369,7 @@ func _unhandled_input(event:InputEvent)->void:
 	if event is InputEventKey and event.physical_keycode==KEY_W and not event.echo:
 		if event.pressed and not paused and not view.survey and not specimen.visible and not world.transitioning: sprint.press(Time.get_ticks_msec())
 		else: sprint.release()
-	if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT and experience=="pip" and view.preview_enabled and not paused and world.cell==3 and world.courier_started:
+	if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT and experience=="pip" and view.preview_enabled and not paused and world.courier_started:
 		world.phase_pulse(view.phase_pulse_hit(world))
 		show_pip_toast(world.message)
 		return

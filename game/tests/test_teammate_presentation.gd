@@ -68,6 +68,9 @@ func run()->void:
 		await capture(id+"-transition")
 		game.world.cancel_transition(); game.world.frame.mode=0
 		game.view.survey=false; game.view.xray=true
+		if id=="pip":
+			game.world.small_slot_cleared=true; game.world.player=Vector4(12.0,0,0.852,6.0); game.world._update_progress(); game.update_ui()
+			check(game.world.cell==2 and game.pip_label.text.contains("Press 2 for XZW") and game.pip_toast_text.contains("Press 2 for XZW"),"Transfer room gives explicit axis guidance in Pip and progress toast")
 		game.world.player=Vector4(10.0,0,0.852,10.1) if id=="pip" else Vector4(6.2,0,0.852,3)
 		if id=="pip": game.world.frame.mode=1
 		game.world.box.position=Vector4(10.5,0,0.62,10.1) if id=="pip" else game.world.cradle_position

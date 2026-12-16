@@ -1,6 +1,7 @@
 extends SceneTree
 const Catalog=preload("res://game/levels/catalog.gd")
 const Save=preload("res://game/runtime/save_game.gd")
+const Pip=preload("res://game/guidance/pip.gd")
 var w
 var checks:=0
 var failures:=0
@@ -132,8 +133,15 @@ func run()->void:
 			shift(mode)
 			check(w.frame.gravity==w.Frame.priority_axis(mode),"All routes use the shared gravity/frame convention")
 	w=Catalog.create("pip")
+	w.small_slot_cleared=true; w.player=Vector4(12,0,0.852,6); w._update_progress()
+	check(w.cell==2 and Pip.brief(w).contains("Press 2 for XZW"),"Before the last room, Pip explicitly teaches frame 2")
 	w.box.scale=0.6; w.box.position=Vector4(10.5,0,0.62,10.1); w._update_progress()
+	check(not w.courier_started and w.cell==2,"Putting the cube ahead does not start the puzzle before the player enters")
+	w.player.w=10.1; w._update_progress()
 	check(w.courier_started,"Putting down a cube in the last room starts its motion")
+	w.player.w=6.0
+	check(not w.phase_pulse(true) and not w.circuit_on,"A remote pulse cannot solve the room")
+	w.player.w=10.1
 	w.courier_time=3.5; w._update_progress()
 	check(not w.phase_pulse(true) and not w.circuit_on,"Wrong timing cannot anchor cube")
 	w.courier_time=10.0; w._update_progress()

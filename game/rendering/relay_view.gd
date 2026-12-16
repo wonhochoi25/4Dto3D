@@ -240,7 +240,7 @@ func sync(w:RefCounted)->void:
 	last_cost_usec=Time.get_ticks_usec()-started
 
 func update_courier(w:RefCounted,b:Dictionary)->void:
-	var active:bool=w.experience_id=="pip" and w.cell==3 and w.courier_started and not w.transitioning
+	var active:bool=w.experience_id=="pip" and w.courier_started and not w.transitioning
 	courier_slice.visible=false
 	courier_sign.visible=false
 	courier_sign_board.visible=false
@@ -266,6 +266,7 @@ func update_courier(w:RefCounted,b:Dictionary)->void:
 	_update_line_mesh(courier_path,path)
 
 func update_courier_word(w:RefCounted,b:Dictionary)->void:
+	courier_word_source.set_phase(w.courier_phase())
 	var projected:Array[Vector2]=courier_word_source.projected_points()
 	if projected.is_empty(): return
 	var center:=Vector2.ZERO
