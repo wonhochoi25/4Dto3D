@@ -12,7 +12,7 @@ static func brief(w:RefCounted)->String:
 	if w.transitioning: return "The slice is turning; your 4D coordinates stay fixed."
 	if w.won: return "Delivery complete. Try The Missing Span from the menu."
 	if w.circuit_on: return "The exit has power. Follow the green rail."
-	if w.docked: return "Watch the courier lift the cube, then follow it into hidden Y with Q."
+	if w.courier_started: return "Track the moving cube in Q. Left click when it meets the receiver ghost."
 	if w.grip.hold==w.Grip.Hold.RESIZE: return "Move toward the gauge until the key fits; press G to keep that size."
 	if w.cell==0:
 		if w.player.x<-5.5: return "Follow the copper rail to Pip's marker."
@@ -22,9 +22,8 @@ static func brief(w:RefCounted)->String:
 		return "The doorway is farther along W. Use Q to preview XZW, then press Enter to enter it."
 	if w.cell==1:
 		return "Put the key by the sizing gauge. Use G to make its outline fit." if w.box.scale>0.7 else "The key fits. Carry it through the turquoise slot with T."
-	if w.cell==2: return "Carry the key along the W rail toward the gold receiver."
-	if not w.courier_started: return "Step on the lit plate to start the courier. Keep the cube with you."
-	return "Watch the courier reappear. Q shows its path, cube and pads; put the cube on its arrival pad."
+	if w.cell==2: return "Carry the key along the W rail into the last room."
+	return "Put down the cube with T. Open Q and watch its 4D motion."
 static func text(w:RefCounted,depth:int)->String:
 	if w.has_method("pip_text"): return w.pip_text(depth)
 	if w.transitioning: return "Same world, same player position. The slice is rotating; movement resumes at its checked endpoint."

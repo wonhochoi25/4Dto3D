@@ -9,7 +9,8 @@ func check(ok:bool,message:String)->void:
 func fixture(id:String,scale:float)->RefCounted:
 	var w:RefCounted=Catalog.create(id)
 	w.player=w.cradle_position+Vector4(-3.8,0,0,0); w.player.z=0.852
-	w.box.scale=scale; w.box.position=w.cradle_position+(Vector4(-0.6,0.6,0.25,0.65) if id=="pip" else Vector4(-1.8,0.25,0.3,0.7))
+	w.box.scale=scale
+	w.box.position=Vector4(10.2,0.6,1.3,10.1) if id=="pip" else w.cradle_position+Vector4(-1.8,0.25,0.3,0.7)
 	return w
 func run()->void:
 	for id in ["relay","pip","missing_span"]:
@@ -19,22 +20,25 @@ func run()->void:
 			if id!="pip": check(w.box.position.distance_to(w.cradle_position)>1.6,"Fixture lies outside former precision radius")
 			var drop_position:Vector4=w.box.position
 			w.deliver()
-			check(w.docked and w.box.position==(drop_position if id=="pip" else w.cradle_position),"Tutorial keeps the cube where dropped; other cradles still center")
+			if id=="pip":
+				check(not w.docked and w.box.position==drop_position,"Tutorial cube does not snap or hover on release")
+				for i in range(45): w.step(Vector3.ZERO,false,1.0/60.0,Vector3.RIGHT)
+				check(w.docked and w.courier_started and is_equal_approx(w.cube_origin.x,drop_position.x) and w.cube_origin.z<drop_position.z,"Cube settles at the release point before moving")
+			else: check(w.docked and w.box.position==w.cradle_position,"Other cradles still center")
 			check(is_equal_approx(w.box.scale,scale if id=="pip" else 1.0),"Tutorial preserves cube size; other cradles fit it")
 			check(not w.circuit_on,"Docking waits for the next interaction")
 			if id=="pip":
-				w.courier_started=true; w.courier_time=2.5; w._update_progress()
-				check(not w.circuit_on and w.docked,"Cube waits while the courier is outside the slice")
-				w.courier_time=5.5; w._update_progress()
-				check(w.handoff_started and not w.circuit_on and w.box.position==drop_position,"Courier starts a visible handoff without a snap")
-				w.courier_time=6.5; w._update_progress()
-				check(w.box.position.z>drop_position.z and w.box.position.y<0.1 and not w.circuit_on,"Courier lifts the cube before leaving the slice")
-				w.courier_time=7.5; w._update_progress()
-				check(w.circuit_on and w.box.position.y>3.0,"Courier carries the cube into hidden Y before powering exit")
+				check(w.courier_started,"Cube starts moving once it settles")
+				w.courier_time=2.5; w._update_progress()
+				check(not w.circuit_on and w.box.position.y>1.0,"Cube travels into hidden Y")
+				w.courier_time=5.0; w._update_progress()
+				check(w.phase_pulse(true),"Pulse catches cube at receiver")
+				w.pulse_time=1.2; w._update_progress()
+				check(w.circuit_on,"Locked cube powers exit after visible return")
 			else:
 				w.turn(45); check(w.circuit_on,"Fitted key reaches actual contact(s)")
 		var far:=fixture(id,0.6 if id=="pip" else 0.82)
-		far.box.position.x=far.cradle_position.x-3.5; far.deliver()
+		far.box.position.x=(6.5 if id=="pip" else far.cradle_position.x-3.5); far.deliver()
 		check(not far.docked,"No remote docking outside capture pad")
 		if id!="pip":
 			var blocked:=fixture(id,0.82)

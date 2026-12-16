@@ -74,8 +74,8 @@ func route(tutorial:bool)->void:
 	if tutorial:
 		if not shift(1): return
 		if not move(3,10.1,Vector3.RIGHT): return
-		check(w.courier_started,"Crossing the lit plate starts the courier in front of the player")
-		if not move(0,13.2,Vector3.RIGHT): return
+		check(not w.courier_started,"Carrying into the room does not start autonomous motion")
+		if not move(0,9.1,Vector3.RIGHT): return
 	else:
 		w.interact(w.Grip.Hold.CARRY,Vector3.RIGHT)
 		w.interact(w.Grip.Hold.RESIZE,aim())
@@ -85,21 +85,20 @@ func route(tutorial:bool)->void:
 		if not move(0,6.2,Vector3.RIGHT): return
 	for i in range(120): tick(Vector3.ZERO,w.frame.to_view(w.cradle_position-w.eye()).normalized())
 	w.interact(w.Grip.Hold.CARRY,w.frame.to_view(w.cradle_position-w.eye()).normalized())
+	if tutorial: settle()
 	print("Dock ",w.experience_id,": ",w.docked," key ",w.box.position," player ",w.player," message ",w.message)
-	if not check(w.docked,"Real release docks in adapted teammate receiver"): return
+	if not check(w.docked,"Releasing the small cube in the final room starts its path" if tutorial else "Key docks in receiver"): return
 	if tutorial:
+		check(w.courier_started and not w.circuit_on,"Cube moves before player pulses it")
 		var final_state:Dictionary=w.snapshot()
 		check(not w.request_frame(2) and not w.request_frame(3),"Unrelated frames cannot be committed in final tutorial room")
-		check(w.player==final_state.player and w.box.position==final_state.key and w.frame.mode==final_state.mode and not w.transitioning and w.message.contains("XZW (2) and XYZ (1)"),"Rejected final-room turns preserve physics and explain the route")
-	check(not w.circuit_on,"Indexed key alone cannot close contacts")
-	if tutorial:
+		check(w.player==final_state.player and w.box.position==final_state.key and not w.transitioning,"Rejected turns preserve cube position")
 		w.courier_time=2.5; w._update_progress()
-		check(not w.circuit_on and w.docked,"Cube remains on the pad while courier is hidden")
-		w.courier_time=5.5; w._update_progress()
-		check(w.handoff_started and not w.circuit_on,"Courier begins lifting before circuit powers")
-		w.courier_time=6.5; w._update_progress()
-		check(w.box.position.z>1.0 and not w.circuit_on,"Cube moves visibly into courier")
-		w.courier_time=7.5; w._update_progress()
+		check(w.box.position.y>1.0 and not w.circuit_on,"Cube leaves the current slice along a continuous 4D path")
+		check(not w.phase_pulse(true) and w.pulse_misses==1,"Early pulse misses without resetting motion")
+		w.courier_time=5.0; w._update_progress()
+		check(w.pulse_ready() and w.phase_pulse(true),"Pulse can catch cube at receiver alignment")
+		w.pulse_time=1.2; w._update_progress()
 	else:
 		for i in range(60): w.turn(0.75)
 	if not check(w.circuit_on,"Courier handoff or XW contacts power the exit"): return
@@ -133,9 +132,11 @@ func run()->void:
 			shift(mode)
 			check(w.frame.gravity==w.Frame.priority_axis(mode),"All routes use the shared gravity/frame convention")
 	w=Catalog.create("pip")
-	w.box.scale=0.6
-	w.box.position=w.courier_pad_position(0)+Vector4(0,0,0.35,0)
-	w.deliver()
-	check(not w.docked and not w.circuit_on and w.message.contains("No handoff"),"Wrong delivery pad rejects cube without powering exit")
+	w.box.scale=0.6; w.box.position=Vector4(10.5,0,0.62,10.1); w._update_progress()
+	check(w.courier_started,"Putting down a cube in the last room starts its motion")
+	w.courier_time=3.5; w._update_progress()
+	check(not w.phase_pulse(true) and not w.circuit_on,"Wrong timing cannot anchor cube")
+	w.courier_time=10.0; w._update_progress()
+	check(w.courier_started and not w.circuit_on,"Cube loops for another attempt after missed pulse")
 	print("Teammate routes: ",checks," checks / ",failures," failures")
 	quit(1 if failures else 0)

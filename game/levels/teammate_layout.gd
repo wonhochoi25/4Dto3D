@@ -54,10 +54,8 @@ static func build(tutorial:bool)->Dictionary:
 	# Near-surface board repeats the slot's width, placed safely beside its lane.
 	decor.append(rail(Vector4(slot_x-0.27,-3.3,0.8,board_w-1.3),Vector4(slot_x-0.23,-1.7,3.4,board_w+1.3),Color("65c6ce")))
 	if tutorial:
-		# One start plate and two distinct pads. Only the far pad meets the
-		# courier's 4D route; both pads are visible in the current XZW slice.
-		decor.append(rail(Vector4(9.8,-1.1,0.02,9.35),Vector4(11.2,1.1,0.07,10.85),Color("7af0d7")))
-		for x in [12.4,15.2]: decor.append(rail(Vector4(x-0.65,-1.1,0.02,9.35),Vector4(x+0.65,1.1,0.07,10.85),Color("d9ac65")))
+		# A short green rail points toward the exit; the floor is otherwise clear.
+		decor.append(rail(Vector4(13.0,-0.08,0.02,11.6),Vector4(13.2,0.08,0.06,13.6),Color("66dbc5")))
 	else: decor.append(rail(cradle-Vector4(2.2,1.4,cradle.z-0.02,1.8),cradle+Vector4(2.2,1.4,0.06-cradle.z,1.8),Color("d9ac65")))
 	var anchors:Array=[Vector4(-5,0,3.5,0),Vector4(5 if tutorial else -5,-2.5,3.6,band_w),Vector4(11 if tutorial else 4,0,3.6,band_w),cradle+Vector4(0,0,3.2,0)]
-	return {"walls":walls,"player":start,"key":key,"cradle":cradle,"lights":lights,"low":low,"high":high,"display":{"pip_positions":[Vector4(-5,0,1.8,0),Vector4(4 if tutorial else -4,-2.5,2.0,6 if tutorial else 0),Vector4(11 if tutorial else 4,0,2.0,6 if tutorial else 3),cradle+Vector4(-1.1,0,2.5,0)],"decor":decor,"rims":[],"anchors":anchors,"texts":["FOLLOW PIP / THE HIDDEN DOOR","SIZING BOARD / G shrinks · T carries","TRANSFER LANDING / carry along W" if tutorial else "INSTRUMENT BAY / enlarge again","COURIER TRIAL / STEP ON THE LIGHT" if tutorial else "THE MISSING SPAN / two contacts"]}}
+	return {"walls":walls,"player":start,"key":key,"cradle":cradle,"lights":lights,"low":low,"high":high,"display":{"pip_positions":[Vector4(-5,0,1.8,0),Vector4(4 if tutorial else -4,-2.5,2.0,6 if tutorial else 0),Vector4(11 if tutorial else 4,0,2.0,6 if tutorial else 3),cradle+Vector4(-1.1,0,2.5,0)],"decor":decor,"rims":[],"anchors":anchors,"texts":["FOLLOW PIP / THE HIDDEN DOOR","SIZING BOARD / G shrinks · T carries","TRANSFER LANDING / carry along W" if tutorial else "INSTRUMENT BAY / enlarge again","TRACK THE CUBE / Q REVEALS ITS PATH" if tutorial else "THE MISSING SPAN / two contacts"]}}

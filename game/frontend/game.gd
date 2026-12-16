@@ -6,6 +6,7 @@ const Catalog=preload("res://game/levels/catalog.gd")
 @export var experience:String="relay"
 const View=preload("res://game/rendering/relay_view.gd")
 const Specimen=preload("res://game/presentation/specimen.gd")
+const WordProjection=preload("res://game/presentation/word_projection.gd")
 const Sprint=preload("res://game/runtime/sprint.gd")
 var world
 var view:=View.new()
@@ -46,6 +47,7 @@ var pip_button:Button
 var menu_controls:Label
 var menu_feedback:Label
 var preview_label:Label
+var word_projection:Control
 var reviewed_card:=-1
 var guide_enabled:=true
 const PIP_UI_SCALE:=0.85
@@ -68,6 +70,10 @@ func _ready()->void:
 	header=label(root,"",22); header.position=Vector2(24,20)
 	objective=label(root,"",18); objective.position=Vector2(24,112); objective.size.x=740; objective.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	preview_label=label(root,"",17); preview_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP); preview_label.offset_left=-390; preview_label.offset_right=390; preview_label.offset_top=54; preview_label.offset_bottom=124; preview_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER; preview_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	word_projection=WordProjection.new(); root.add_child(word_projection); view.courier_word_source=word_projection
+	word_projection.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	word_projection.offset_left=-338; word_projection.offset_right=-24
+	word_projection.offset_top=110; word_projection.offset_bottom=250
 	status=label(root,"",17); status.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE); status.offset_left=24; status.offset_right=-24; status.offset_top=-132
 	cross=label(root,"+",24); cross.set_anchors_and_offsets_preset(Control.PRESET_CENTER); cross.offset_left=-7; cross.offset_top=-15
 	var bar:=HBoxContainer.new(); root.add_child(bar); bar.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT); bar.offset_left=-130 if experience=="pip" else -430; bar.offset_right=-24; bar.offset_top=20
@@ -220,36 +226,18 @@ func update_pip_feedback()->void:
 	var fit_state:=""
 	if fit.begins_with("SLOT"):
 		fit_state="large" if fit.contains("too large") else "aligned" if fit.contains("Whole key fits") else "offset"
-	var state:Dictionary={"cell":world.cell,"frame":world.frame.mode,"hold":world.grip.hold,"docked":world.docked,"powered":world.circuit_on,"fit":fit_state,"courier_started":world.courier_started}
+	var state:Dictionary={"cell":world.cell,"frame":world.frame.mode,"hold":world.grip.hold,"docked":world.docked,"powered":world.circuit_on,"fit":fit_state,"courier_started":world.courier_started,"pulse_locked":world.pulse_locked}
 	if pip_observed_state.is_empty():
 		pip_observed_state=state
-		return
-	if state.powered and not pip_observed_state.powered:
-		show_pip_toast("The cube traveled into hidden Y. Follow the green rail.")
-	elif state.docked and not pip_observed_state.docked:
-		show_pip_toast("Right pad. Watch the courier lift the cube; Q shows hidden Y.")
-	elif state.cell>pip_observed_state.cell:
-		show_pip_toast(["","Doorway crossed. Find the sizing gauge.","Slot cleared. Carry the key along W.","Watch the courier's first trip. Q reveals its route."][mini(state.cell,3)])
-	elif state.courier_started and not pip_observed_state.courier_started:
-		show_pip_toast("The courier is moving. Watch where it reappears.")
-	elif state.frame!=pip_observed_state.frame and not world.transitioning:
-		if state.cell==0 and world.player.w>=3.9 and world.player.w<=8.1:
-			show_pip_toast("The doorway is open. Walk through." if state.frame==0 else "W is aligned. Press 1 for XYZ.")
-		else:
-			show_pip_toast("W is visible. Follow the lit rail." if state.frame==1 and state.cell==0 else "Follow W to the doorway band." if state.frame==0 and state.cell==0 else "Frame changed. Your 4D position stayed the same.")
-	elif state.fit!=pip_observed_state.fit and not state.fit.is_empty():
-		show_pip_toast("The key clears the slot." if state.fit=="aligned" else "The key hits the rim. Shrink it at the gauge." if state.fit=="large" else "The key needs a different Y or W alignment.")
-	elif state.hold!=pip_observed_state.hold:
-		if state.hold==world.Grip.Hold.RESIZE: show_pip_toast("Move toward the gauge to shrink the key; press G to keep the size.")
-		elif state.hold==world.Grip.Hold.CARRY: show_pip_toast("T carries the key at its current size.")
-	pip_observed_state=state
 
 func update_ui()->void:
 	update_pip_feedback()
 	view.contact_hints=experience!="pip" and not clean and not paused and not specimen.visible
 	preview_label.visible=experience=="pip" and view.preview_enabled and not paused and not specimen.visible
+	word_projection.visible=experience=="pip" and world.cell==3 and world.courier_started and not paused and not specimen.visible and not clean
+	if word_projection.visible: word_projection.set_phase(world.courier_phase())
 	if preview_label.visible:
-		preview_label.text="4D ECHO · %s\nMouse · turn ghost   Tab · choose axes\nEnter · enter selected axes   Q · close" % view.preview_direction_name(world)
+		preview_label.text="4D ECHO · %s\nMouse · turn ghost   Tab · choose axes\nEnter · enter selected axes   Q · close%s" % [view.preview_direction_name(world),"   Left click · phase pulse" if world.cell==3 and world.courier_started else ""]
 	ruler.world=world; ruler.visible=view.survey and not paused and not specimen.visible and not clean; ruler.queue_redraw()
 	mode_button.text="Mode: %s · switch to %s" % ["Presentation" if presentation_mode else "Guided play","Guided play" if presentation_mode else "Presentation"]
 	pip_button.text="Pip commentary: "+("On" if guide_enabled else "Off")
@@ -284,7 +272,8 @@ func update_ui()->void:
 		technical.text="CONTACT GEOMETRY / XW\nInverse-rotate each probe into key space:\nx′ = W sin θ,  w′ = W cos θ\nInside if max(|x′|, |w′|) ≤ scale\n\nProbes: W offsets −1.2 / +1.2\nScale %.2f · angle %.1f°\nContact A: %s · B: %s\nRotation preserves physical size.\nPhysics: full 4D swept boxes." % [world.box.scale,world.angle,"ON" if world.lamps[0] else "off","ON" if world.lamps.size()>1 and world.lamps[1] else "off"]
 
 	if world.cell==3 and experience!="relay": technical.text="CONTACT GEOMETRY / XW\nActual W offsets: %s\nInverse-rotate probes into key space.\nInside if max(|x′|, |w′|) ≤ scale\nScale %.2f · angle %.1f°\nLit contacts: %s\nRotation preserves size." % [str(world.contact_probes()),world.box.scale,world.angle,str(world.lamps)]
-	if world.cell==3 and experience=="pip": technical.text="4D COURIER / XZW slice\nHidden Y coordinate: %.2f\nCourier loop: %.1f / %.1f s\nSolid: intersection with current Y slice\nQ: projection of full 4D cube, pads and courier\nCube on pad: %s\nNo frame switch is needed here." % [world.courier_position().y,world.courier_phase(),world.COURIER_PERIOD,"yes" if world.docked else "no"]
+	if world.cell==3 and experience=="pip": technical.text="MOVING 4D CUBE / XZW slice\nCube hidden Y: %.2f\nCycle: %.1f / 10 s\nQ: full cube, path and receiver\nLeft click: pulse at alignment\nProjection: HI → 4D → HI" % [world.box.position.y,world.courier_phase()]
+
 
 func _physics_process(dt:float)->void:
 	if not paused and not specimen.visible and get_window().has_focus():
@@ -297,6 +286,7 @@ func _physics_process(dt:float)->void:
 		elif not view.survey:
 			var local:=Vector3(float(Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_A)),0,float(Input.is_physical_key_pressed(KEY_S))-float(Input.is_physical_key_pressed(KEY_W)))
 			if not Input.is_physical_key_pressed(KEY_W): sprint.release()
+			if experience=="pip": world.echo_active=view.preview_enabled
 			world.step(view.movement(local),jumping,dt,view.forward(),sprint.active); jumping=false
 			var turn:=float(Input.is_physical_key_pressed(KEY_RIGHT))-float(Input.is_physical_key_pressed(KEY_LEFT))
 			if turn!=0: world.turn(turn*45*dt)
@@ -343,7 +333,8 @@ func _unhandled_input(event:InputEvent)->void:
 				hints=help_depth>0 and presentation_mode
 			KEY_C: material_target=1.0-material_target
 			KEY_O: world.transition_duration=2.6 if world.transition_duration<1 and world.transition_duration>0 else 0.0 if world.transition_duration>1 else 0.9; world.message="Transition duration %.1f s (normal / slow / instant)" % world.transition_duration
-			KEY_F: toggle_survey()
+			KEY_F:
+				toggle_survey()
 			KEY_X: view.xray=not view.xray
 			KEY_B: world.recover(); jumping=false; sprint.reset()
 			KEY_R: restart()
@@ -358,6 +349,10 @@ func _unhandled_input(event:InputEvent)->void:
 	if event is InputEventKey and event.physical_keycode==KEY_W and not event.echo:
 		if event.pressed and not paused and not view.survey and not specimen.visible and not world.transitioning: sprint.press(Time.get_ticks_msec())
 		else: sprint.release()
+	if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT and experience=="pip" and view.preview_enabled and not paused and world.cell==3 and world.courier_started:
+		world.phase_pulse(view.phase_pulse_hit(world))
+		show_pip_toast(world.message)
+		return
 	if event is InputEventMouseButton and view.survey:
 		if event.button_index==MOUSE_BUTTON_LEFT: orbiting=event.pressed
 		if event.pressed and event.button_index==MOUSE_BUTTON_WHEEL_UP: view.zoom=maxf(10,view.zoom-2)

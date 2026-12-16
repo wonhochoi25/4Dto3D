@@ -39,6 +39,8 @@ var power_was_on:=false
 var courier_slice:=Hull.new()
 var courier_projection:=Hull.new()
 var courier_path:=MeshInstance3D.new()
+var courier_word_mesh:=MeshInstance3D.new()
+var courier_word_source:Control
 var courier_sign:=Label3D.new()
 var courier_sign_board:=Hull.new()
 var courier_preview_key:=Hull.new()
@@ -78,6 +80,7 @@ func _ready()->void:
 	add_child(courier_slice); add_child(courier_projection)
 	courier_projection.face_material.no_depth_test=true; courier_projection.edge_material.no_depth_test=true
 	courier_path.mesh=ImmediateMesh.new(); courier_path.material_override=_preview_line_material(Color(1.0,0.76,0.37,0.65)); add_child(courier_path)
+	courier_word_mesh.mesh=ImmediateMesh.new(); courier_word_mesh.material_override=_preview_line_material(Color(1.0,0.88,0.53,1.0)); add_child(courier_word_mesh)
 	add_child(courier_sign_board)
 	courier_sign.billboard=BaseMaterial3D.BILLBOARD_ENABLED; courier_sign.no_depth_test=true; courier_sign.font_size=68; courier_sign.pixel_size=0.005; courier_sign.outline_size=10; courier_sign.modulate=Color("ffe2a6"); courier_sign.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER; add_child(courier_sign)
 	add_child(courier_preview_key); courier_preview_key.face_material.no_depth_test=true; courier_preview_key.edge_material.no_depth_test=true
@@ -237,53 +240,57 @@ func sync(w:RefCounted)->void:
 	last_cost_usec=Time.get_ticks_usec()-started
 
 func update_courier(w:RefCounted,b:Dictionary)->void:
-	var active:bool=w.experience_id=="pip" and w.cell==3 and not w.transitioning
-	courier_slice.visible=active; courier_projection.visible=active and preview_enabled; courier_path.visible=active and preview_enabled; courier_sign.visible=active; courier_sign_board.visible=active
+	var active:bool=w.experience_id=="pip" and w.cell==3 and w.courier_started and not w.transitioning
+	courier_slice.visible=false
+	courier_sign.visible=false
+	courier_sign_board.visible=false
+	courier_word_mesh.visible=active and courier_word_source!=null and courier_word_source.loaded
+	if courier_word_mesh.visible: update_courier_word(w,b)
+	courier_path.visible=active and preview_enabled and preview_target_mode>=0
+	courier_projection.visible=courier_path.visible
 	for pad in courier_preview_pads: pad.visible=false
-	for tag in courier_pad_labels: tag.visible=active
-	if not active: return
-	var center:Vector4=w.courier_position()
-	var half:=Vector4(0.48,1.05,0.48,0.48)
-	var vertices:Array[Vector4]=[]
-	for vertex in shape.vertices: vertices.append(center+vertex*half)
-	var cut:=Slice.intersect(vertices,shape.edges,b.normal,b.normal.dot(w.player),b.rows,w.player)
-	courier_slice.visible=not cut.is_empty()
-	if courier_slice.visible: courier_slice.render({"visible":true,"color":Color("ffd178"),"show_edges":true},cut)
-	# The projected object and route remain continuous while the solid leaves
-	# this slice. They are revealed only in Q, preserving the first teleport.
-	if preview_enabled and preview_target_mode>=0:
-		var candidate:Dictionary=_preview_basis(w)
-		var rows:Array[Vector4]=candidate.rows
-		var projected:=PackedVector3Array()
-		for vertex in vertices: projected.append(FrameTween.project(vertex-w.player,rows))
-		courier_projection.render({"visible":true,"color":Color("ffb84d"),"show_edges":true,"opacity":0.58},projected)
-		var path:=PackedVector3Array()
-		for i in range(40):
-			var a:Vector4=w.courier_position_at(float(i)*w.COURIER_PERIOD/40.0)
-			var z:Vector4=w.courier_position_at(float(i+1)*w.COURIER_PERIOD/40.0)
-			path.append(FrameTween.project(a-w.player,rows))
-			path.append(FrameTween.project(z-w.player,rows))
-		_update_line_mesh(courier_path,path)
-		for n in range(2):
-			var pad_center:Vector4=w.courier_pad_position(n)+Vector4(0,0,0.04,0)
-			var pad_projection:=PackedVector3Array()
-			for vertex in shape.vertices: pad_projection.append(FrameTween.project(pad_center+vertex*Vector4(0.72,1.2,0.08,0.8)-w.player,rows))
-			courier_preview_pads[n].visible=true
-			courier_preview_pads[n].render({"visible":true,"color":Color("88f4e2"),"show_edges":true,"opacity":0.42},pad_projection)
-	var board_center:=Vector4(17.1,0,3.0,w.cradle_position.w)
-	var board_vertices:Array[Vector4]=[]
-	for vertex in shape.vertices: board_vertices.append(board_center+vertex*Vector4(0.04,1.3,0.72,2.4))
-	var board_points:=Slice.intersect(board_vertices,shape.edges,b.normal,b.normal.dot(w.player),b.rows,w.player)
-	courier_sign_board.visible=not board_points.is_empty()
-	if courier_sign_board.visible: courier_sign_board.render({"visible":true,"color":Color("122935"),"show_edges":true},board_points)
-	courier_sign.text=w.courier_words()
-	courier_sign.position=FrameTween.project(Vector4(17.0,0,3.0,w.cradle_position.w)-w.player,b.rows)
-	courier_sign.visible=courier_sign_board.visible
-	for n in range(2):
-		var pad_position:Vector4=w.courier_pad_position(n)+Vector4(0,0,1.1,0)
-		courier_pad_labels[n].text="PAD %s" % ("A" if n==0 else "B")
-		courier_pad_labels[n].position=FrameTween.project(pad_position-w.player,b.rows)
-		courier_pad_labels[n].visible=absf(b.normal.dot(pad_position-w.player))<1.3
+	for tag in courier_pad_labels: tag.visible=false
+	if not courier_path.visible: return
+	var rows:Array[Vector4]=_preview_basis(w).rows
+	var target:Vector4=w.cube_receiver_position()
+	var marker:=PackedVector3Array()
+	for vertex in shape.vertices:
+		marker.append(FrameTween.project(target+vertex*Vector4.ONE*w.box.scale-w.player,rows))
+	courier_projection.render({"visible":true,"color":Color("a7ffbb") if w.pulse_ready() else Color("84f4d4"),"show_edges":true,"opacity":0.30},marker)
+	var path:=PackedVector3Array()
+	for i in range(40):
+		var a:Vector4=w.courier_position_at(float(i)*w.COURIER_PERIOD/40.0)
+		var z:Vector4=w.courier_position_at(float(i+1)*w.COURIER_PERIOD/40.0)
+		path.append(FrameTween.project(a-w.player,rows))
+		path.append(FrameTween.project(z-w.player,rows))
+	_update_line_mesh(courier_path,path)
+
+func update_courier_word(w:RefCounted,b:Dictionary)->void:
+	var projected:Array[Vector2]=courier_word_source.projected_points()
+	if projected.is_empty(): return
+	var center:=Vector2.ZERO
+	for point in projected: center+=point
+	center/=projected.size()
+	var anchor:=FrameTween.project(Vector4(16.7,0,3.0,10.1)-w.player,b.rows)
+	var horizontal:Vector3=camera.global_basis.x
+	var vertical:Vector3=camera.global_basis.y
+	var segments:=PackedVector3Array()
+	for edge in courier_word_source.edges:
+		if edge.x>=projected.size() or edge.y>=projected.size(): continue
+		var a:Vector2=(projected[edge.x]-center)*0.38
+		var z:Vector2=(projected[edge.y]-center)*0.38
+		segments.append(anchor+horizontal*a.x-vertical*a.y)
+		segments.append(anchor+horizontal*z.x-vertical*z.y)
+	_update_line_mesh(courier_word_mesh,segments)
+
+func phase_pulse_hit(w:RefCounted)->bool:
+	if not preview_enabled or preview_target_mode<0 or not w.courier_started: return false
+	var center:Vector3=FrameTween.project(w.box.position-w.player,_preview_basis(w).rows)
+	var direction:Vector3=forward().normalized()
+	var offset:Vector3=center-camera.position
+	var distance:float=offset.dot(direction)
+	if distance<0.3 or distance>28.0: return false
+	return (offset-direction*distance).length()<maxf(0.75,distance*0.055)
 
 func _preview_line_material(color:Color)->StandardMaterial3D:
 	var mat:=StandardMaterial3D.new(); mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED; mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA; mat.albedo_color=color; mat.no_depth_test=true; mat.emission_enabled=true; mat.emission=color; mat.emission_energy_multiplier=0.8
@@ -512,7 +519,7 @@ func update_power_circuit(w:RefCounted,b:Dictionary)->void:
 	var elapsed:float=float(Time.get_ticks_msec()-power_started_msec)*0.001
 	var end_w:float=10.1+3.5*smoothstep(0.0,1.2,elapsed)
 	var cradle_x:float=w.cradle_position.x
-	var origin:=Vector4(cradle_x,0,0.10,10.1)
+	var origin:=Vector4(w.box.position.x if w.experience_id=="pip" else cradle_x,0,0.10,w.box.position.w if w.experience_id=="pip" else 10.1)
 	var base:=PackedVector3Array([
 		FrameTween.project(origin-w.player,b.rows),
 		FrameTween.project(Vector4(cradle_x,0,0.10,end_w)-w.player,b.rows)])

@@ -68,23 +68,31 @@ func run()->void:
 		await capture(id+"-transition")
 		game.world.cancel_transition(); game.world.frame.mode=0
 		game.view.survey=false; game.view.xray=true
-		game.world.player=Vector4(10.5,0,0.852,10.1) if id=="pip" else Vector4(6.2,0,0.852,3)
-		if id=="pip": game.world.frame.mode=1; game.world.courier_started=true; game.world.courier_time=2.5
-		game.world.box.position=game.world.cradle_position; game.world.box.scale=0.6 if id=="pip" else 1.0
+		game.world.player=Vector4(10.0,0,0.852,10.1) if id=="pip" else Vector4(6.2,0,0.852,3)
+		if id=="pip": game.world.frame.mode=1
+		game.world.box.position=Vector4(10.5,0,0.62,10.1) if id=="pip" else game.world.cradle_position
+		game.world.box.scale=0.6 if id=="pip" else 1.0
 		game.world.docked=true; game.world.cell=3; game.world.small_slot_cleared=true; game.world.revision+=1; game.view.pitch=-0.12
 		game.update_ui(); game.view.sync(game.world)
 		if id=="pip":
-			check(not game.view.courier_slice.visible and not game.view.courier_projection.visible and game.view.courier_sign_board.visible,"Normal slice hides the courier while the room sign remains")
+			game.world.docked=false; game.world._update_progress(); game.update_ui(); game.view.sync(game.world)
+			check(game.world.courier_started and game.word_projection.visible and game.word_projection.loaded,"Set down cube starts a visible geometric HI projection")
+			var first_points:Array[Vector2]=game.word_projection.projected_points()
+			game.world.courier_time=2.5; game.world._update_progress(); game.update_ui(); game.view.sync(game.world)
+			check(game.world.box.position.y>1.0 and not game.view.cargo.visible,"Moving cube leaves ordinary slice")
 			press(KEY_Q); game.view.preview_progress=1.0; game.view.sync(game.world)
-			check(game.view.preview_target_mode==0 and game.view.courier_projection.visible and game.view.courier_preview_key.visible and game.view.courier_preview_pads[0].visible and game.view.courier_preview_pads[1].visible,"Q reveals the courier route, carried cube and both pads in XYZ")
-			press(KEY_Q)
-			check(not game.crown_diagram.visible,"Courier lesson does not show the contact wheel")
-			game.world.courier_time=5.5; game.world._update_progress(); game.update_ui(); game.view.sync(game.world)
-			check(game.view.courier_slice.visible and game.world.handoff_started and not game.world.circuit_on,"Courier reappears and starts lifting the cube")
-			game.world.courier_time=7.5; game.world._update_progress(); game.update_ui(); game.view.sync(game.world)
-			check(not game.view.courier_slice.visible and game.world.circuit_on and not game.view.cargo.visible,"Courier and cube leave the ordinary slice together")
-			press(KEY_Q); game.view.preview_progress=1.0; game.view.sync(game.world)
-			check(game.view.courier_preview_key.visible and game.view.courier_projection.visible,"Q keeps the cube and courier visible after both leave the current slice")
+			check(game.view.courier_projection.visible and game.view.courier_preview_key.visible and game.view.courier_path.visible,"Q reveals full moving cube, path and receiver")
+			game.world.courier_time=5.0; game.world._update_progress(); game.update_ui(); game.view.sync(game.world)
+			var last_points:Array[Vector2]=game.word_projection.projected_points()
+			check(first_points.size()>0 and last_points.size()==first_points.size() and first_points[0].distance_to(last_points[0])>0.1,"HI → 4D projection geometry changes with cube motion")
+			var center:Vector3=game.view.FrameTween.project(game.world.box.position-game.world.player,game.view._preview_basis(game.world).rows)
+			var offset:Vector3=center-game.view.camera.position
+			game.view.yaw=atan2(-offset.x,-offset.z)
+			game.view.pitch=atan2(offset.y,Vector2(offset.x,offset.z).length())
+			game.view.sync(game.world)
+			check(game.view.phase_pulse_hit(game.world) and game.world.phase_pulse(game.view.phase_pulse_hit(game.world)),"Aimed Q click at receiver catches cube")
+			game.world.pulse_time=1.2; game.world._update_progress(); game.update_ui(); game.view.sync(game.world)
+			check(game.world.circuit_on,"Pulse powers exit after cube returns")
 			press(KEY_Q)
 		else:
 			check(game.view.contact_labels[0].visible and game.view.contact_labels[1].visible,"Final contacts show both probes")
