@@ -14,7 +14,7 @@ func capture(name:String)->void:
 	await process_frame; await process_frame
 	if DisplayServer.get_name()!="headless":
 		RenderingServer.force_draw()
-		var img:=root.get_texture().get_image(); img.resize(1440,810); img.save_png("/tmp/showcase-"+name+".png")
+		var img:=root.get_texture().get_image(); img.resize(1440,810); img.save_png("res://.godot/showcase-"+name+".png")
 func key(code:int)->void:
 	var e:=InputEventKey.new(); e.physical_keycode=code; e.pressed=true; game._unhandled_input(e)
 func run()->void:

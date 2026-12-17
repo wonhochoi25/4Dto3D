@@ -29,7 +29,7 @@ Only in presentation mode: F1–F4 restore authored station snapshots and mark *
 
 ## Forgiving receiver placement
 
-Release the key roughly over the widened gold pad. The capture region allows center offsets of ±2.2 X, ±1.4 Y, ±1.6 Z and ±1.8 W; it snaps to the receiver after checking the complete 4D path and player clearance. A roughly enlarged key (scale 0.78–1.05) fits automatically to 1.0. The tutorial accepts a small key (0.50–0.80) and fits it to 0.6. Smaller transport keys still need enlargement in the two-contact puzzles. Rotation and real contact geometry still open the gate.
+Release the key roughly over the widened gold pad. In the two-contact levels, the capture region allows center offsets of ±2.2 X, ±1.4 Y, ±1.6 Z and ±1.8 W; it snaps to the receiver after checking the complete 4D path and player clearance. A roughly enlarged key (scale 0.78–1.05) fits automatically to 1.0. Smaller transport keys still need enlargement in the two-contact puzzles. Rotation and real contact geometry open their gates. Learn with Pip uses the courier to demonstrate hidden-axis transport, then asks players to complete a final resizing and delivery puzzle on their own.
 
 ## Saves and recovery
 
@@ -56,4 +56,4 @@ Fixtures own Vector4 positions and 4D housing/emitter bounds. Geometry and colli
 
 Source-coordinate procedural materials, source-edge linear projection with a convex envelope, ordinary alpha-sorting limitations and 4×4 linear / 5×5 affine / 3×4 projection matrices are explained in the exhibits. Native projected-3D physics remains a separately labeled developer lab experiment.
 
-Run `python3 game/tests/run_tests.py` and optionally `--rendered`; captures go to `/tmp/showcase-*.png`. `python3 tools/audit_resources.py` checks the maintained resource graph. Earlier designs are preserved in `docs/history/` and the pre-cleanup Git tag.
+Run `python3 game/tests/run_tests.py` and optionally `--rendered`; captures go to `.godot/showcase-*.png` and `.godot/teammate-*.png`. `python3 tools/audit_resources.py` checks the maintained resource graph. Earlier designs are preserved in `docs/history/` and the pre-cleanup Git tag.

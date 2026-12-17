@@ -6,6 +6,7 @@ const Catalog=preload("res://game/levels/catalog.gd")
 @export var experience:String="relay"
 const View=preload("res://game/rendering/relay_view.gd")
 const Specimen=preload("res://game/presentation/specimen.gd")
+const PipSliceExercise=preload("res://game/presentation/pip_slice_exercise.gd")
 const Sprint=preload("res://game/runtime/sprint.gd")
 var world
 var view:=View.new()
@@ -25,6 +26,21 @@ var intro_panel:PanelContainer
 var intro_active:=false
 var next_level_button:Button
 var specimen:PanelContainer
+var pip_slice_exercise:PipSliceExercise
+var pip_slice_seen:=false
+var pip_rotation:PanelContainer
+var pip_rotation_offered:=false
+var pip_axes:RichTextLabel
+var pip_compass:Control
+var pip_complete:PanelContainer
+var pip_fit_panel:PanelContainer
+var pip_courier_map:Control
+var pip_fit_label:Label
+var pip_size_bar:ProgressBar
+var pip_opening_bar:ProgressBar
+var pip_coordinate_origin:=Vector4.ZERO
+var pip_coordinate_changed_at:=[0,0,0,0]
+const PIP_AXIS_COLORS=["ff9c8c","8cd9ae","8dbdfd","e1b2ff"]
 var cross:Label
 var math_panel:PanelContainer
 var ruler:Control
@@ -68,6 +84,10 @@ func _ready()->void:
 	header=label(root,"",22); header.position=Vector2(24,20)
 	objective=label(root,"",18); objective.position=Vector2(24,112); objective.size.x=740; objective.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	preview_label=label(root,"",17); preview_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP); preview_label.offset_left=-390; preview_label.offset_right=390; preview_label.offset_top=54; preview_label.offset_bottom=124; preview_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER; preview_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	if experience=="pip":
+		preview_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+		preview_label.offset_left=-430; preview_label.offset_right=-24; preview_label.offset_top=66; preview_label.offset_bottom=144
+		preview_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
 	status=label(root,"",17); status.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE); status.offset_left=24; status.offset_right=-24; status.offset_top=-132
 	cross=label(root,"+",24); cross.set_anchors_and_offsets_preset(Control.PRESET_CENTER); cross.offset_left=-7; cross.offset_top=-15
 	var bar:=HBoxContainer.new(); root.add_child(bar); bar.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT); bar.offset_left=-130 if experience=="pip" else -430; bar.offset_right=-24; bar.offset_top=20
@@ -81,12 +101,43 @@ func _ready()->void:
 	ruler=preload("res://game/presentation/clearance_ruler.gd").new(); root.add_child(ruler); ruler.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT); ruler.offset_left=24; ruler.offset_right=624; ruler.offset_top=-310; ruler.offset_bottom=-160; ruler.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	menu=PanelContainer.new(); root.add_child(menu); menu.set_anchors_and_offsets_preset(Control.PRESET_CENTER); menu.offset_left=-430; menu.offset_right=430; menu.offset_top=-355; menu.offset_bottom=355; menu.add_theme_stylebox_override("panel",panel_style())
 	if experience=="pip":
-		intro_panel=PanelContainer.new(); root.add_child(intro_panel); intro_panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT); intro_panel.offset_left=30; intro_panel.offset_right=540; intro_panel.offset_top=-275; intro_panel.offset_bottom=-30
+		pip_axes=RichTextLabel.new()
+		root.add_child(pip_axes)
+		pip_axes.position=Vector2(24,54)
+		pip_axes.size=Vector2(780,78)
+		pip_axes.bbcode_enabled=true
+		pip_axes.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		pip_axes.add_theme_font_size_override("normal_font_size",20)
+		pip_coordinate_origin=world.player
+		pip_compass=preload("res://game/presentation/pip_compass.gd").new()
+		root.add_child(pip_compass); pip_compass.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+		pip_compass.offset_left=24; pip_compass.offset_right=284; pip_compass.offset_top=-250; pip_compass.offset_bottom=-138
+		pip_compass.mouse_filter=Control.MOUSE_FILTER_IGNORE; pip_compass.view=view
+		pip_compass.hide()
+		pip_fit_panel=PanelContainer.new(); root.add_child(pip_fit_panel)
+		pip_fit_panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+		pip_fit_panel.offset_left=-344; pip_fit_panel.offset_right=-24; pip_fit_panel.offset_top=144
+		pip_fit_panel.add_theme_stylebox_override("panel",panel_style())
+		pip_fit_panel.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		var sizing:=VBoxContainer.new(); pip_fit_panel.add_child(sizing)
+		label(sizing,"ACTUAL WIDTH IN Y",17)
+		label(sizing,"Slot width 1.50",16)
+		pip_opening_bar=make_width_bar(sizing,Color("80dcd5")); pip_opening_bar.value=1.5
+		pip_fit_label=label(sizing,"",16); pip_fit_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; pip_fit_label.custom_minimum_size.x=260
+		pip_size_bar=make_width_bar(sizing,Color("edba78"))
+		pip_fit_panel.hide()
+		pip_courier_map=preload("res://game/presentation/pip_courier_map.gd").new()
+		root.add_child(pip_courier_map)
+		pip_courier_map.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+		pip_courier_map.offset_left=-384; pip_courier_map.offset_right=-24; pip_courier_map.offset_top=155; pip_courier_map.offset_bottom=380
+		pip_courier_map.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		pip_courier_map.hide()
+		intro_panel=PanelContainer.new(); root.add_child(intro_panel); intro_panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT); intro_panel.offset_left=30; intro_panel.offset_right=540; intro_panel.offset_top=-330; intro_panel.offset_bottom=-30
 		var intro_style:=panel_style(); intro_style.bg_color=Color(0.035,0.07,0.11,0.91); intro_style.border_color=Color("65ddc3"); intro_panel.add_theme_stylebox_override("panel",intro_style)
 		var intro_content:=VBoxContainer.new(); intro_panel.add_child(intro_content); intro_content.add_theme_constant_override("separation",12)
 		label(intro_content,"Learn with Pip",29)
-		var invitation:=label(intro_content,"Follow the copper rail to Pip's light.",21); invitation.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-		label(intro_content,"WASD · move    Mouse · look",16)
+		var invitation:=label(intro_content,"Hey! I'm Pip. We're going to explore a world with four spatial dimensions. Let's start with the three you already know.",21); invitation.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+		label(intro_content,"WASD · move    Mouse · look    Space · jump",16)
 		button(intro_content,"Begin tutorial",resume)
 		label(intro_content,"P · more options",14)
 	var scroll:=ScrollContainer.new(); menu.add_child(scroll); scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
@@ -103,6 +154,8 @@ func _ready()->void:
 		button(cards,"← Previous",func(): review_card(-1))
 		button(cards,"Current lesson",func(): reviewed_card=-1)
 		button(cards,"Next →",func(): review_card(1))
+		button(list,"Replay the slice experiment",open_pip_slice)
+		button(list,"Practice object rotation",open_pip_rotation)
 	button(list,"Enter / Resume",resume)
 	pip_button=button(list,"",func(): guide_enabled=not guide_enabled)
 	preset_panel=VBoxContainer.new(); list.add_child(preset_panel)
@@ -113,7 +166,7 @@ func _ready()->void:
 	label(preset_panel,"Presenter presets restore authored states; they are labeled on screen.",14)
 	button(list,"Save current route",save_game)
 	menu_feedback=label(list,"",15); menu_feedback.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	button(list,"Recover current station (B)",func(): world.recover(); resume())
+	button(list,"Recover current station (B)",func(): recover_station(); resume())
 	button(list,"Restart route (R)",restart)
 	button(list,"Technical lab",func(): leave_for("res://scenes/app.tscn"))
 	if experience=="pip": next_level_button=button(list,"Continue to The Missing Span",func(): leave_for(Catalog.SCENES.missing_span))
@@ -123,47 +176,119 @@ func _ready()->void:
 	pip_panel.scale=Vector2.ONE*PIP_UI_SCALE
 	var pip_content:=VBoxContainer.new(); pip_panel.add_child(pip_content)
 	pip_label=label(pip_content,"",21); pip_label.custom_minimum_size.x=670; pip_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	pip_toast_panel=PanelContainer.new(); root.add_child(pip_toast_panel); pip_toast_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM); pip_toast_panel.offset_left=-360; pip_toast_panel.offset_right=360; pip_toast_panel.offset_top=-265; pip_toast_panel.offset_bottom=-175; pip_toast_panel.add_theme_stylebox_override("panel",panel_style()); pip_toast_panel.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	pip_toast_label=label(pip_toast_panel,"",19); pip_toast_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER; pip_toast_label.vertical_alignment=VERTICAL_ALIGNMENT_CENTER; pip_toast_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	pip_toast_panel=PanelContainer.new(); root.add_child(pip_toast_panel); pip_toast_panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT); pip_toast_panel.offset_left=-424; pip_toast_panel.offset_right=-24; pip_toast_panel.offset_top=-120; pip_toast_panel.offset_bottom=-24; pip_toast_panel.add_theme_stylebox_override("panel",panel_style()); pip_toast_panel.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	pip_toast_label=label(pip_toast_panel,"",17); pip_toast_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER; pip_toast_label.vertical_alignment=VERTICAL_ALIGNMENT_CENTER; pip_toast_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	specimen=Specimen.new(); root.add_child(specimen); specimen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); specimen.offset_left=60; specimen.offset_right=-60; specimen.offset_top=60; specimen.offset_bottom=-60
 	button(specimen.controls,"Close specimen / V",toggle_specimen)
 	specimen.hide()
+	if experience=="pip":
+		pip_slice_exercise=PipSliceExercise.new()
+		root.add_child(pip_slice_exercise)
+		pip_slice_exercise.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		pip_slice_exercise.offset_left=72
+		pip_slice_exercise.offset_right=-72
+		pip_slice_exercise.offset_top=52
+		pip_slice_exercise.offset_bottom=-52
+		pip_slice_exercise.finished.connect(close_pip_slice)
+		pip_slice_exercise.hide()
+		pip_rotation=Specimen.new()
+		pip_rotation.practice_mode=true
+		root.add_child(pip_rotation)
+		pip_rotation.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		pip_rotation.offset_left=60; pip_rotation.offset_right=-60; pip_rotation.offset_top=44; pip_rotation.offset_bottom=-44
+		pip_rotation.practice_finished.connect(finish_pip_rotation)
+		pip_rotation.hide()
+		pip_complete=PanelContainer.new(); root.add_child(pip_complete)
+		pip_complete.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+		pip_complete.offset_left=-360; pip_complete.offset_right=360; pip_complete.offset_top=-205; pip_complete.offset_bottom=205
+		pip_complete.add_theme_stylebox_override("panel",panel_style())
+		var complete_content:=VBoxContainer.new(); complete_content.add_theme_constant_override("separation",14); pip_complete.add_child(complete_content)
+		label(complete_content,"YOU'VE COMPLETED LEARN WITH PIP",24)
+		var recap:=label(complete_content,"You can now move through hidden directions, choose a slice, carry and resize a tesseract, rotate it to reach contacts, and track objects using the Echo.",19)
+		recap.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; recap.custom_minimum_size.x=630
+		button(complete_content,"Continue to The Missing Span",func(): leave_for(Catalog.SCENES.missing_span))
+		button(complete_content,"Review lessons",toggle_menu)
+		button(complete_content,"Replay tutorial",restart)
+		pip_complete.hide()
 	if Options.continue_saved:
 		Options.continue_saved=false
 		var state:=Save.read(save_path,world)
 		if not state.is_empty():
 			world.restore(state); world.remember(); world.message="Saved route restored."
-			if experience=="pip": resume()
+			if experience=="pip":
+				pip_slice_seen=world.player.x>=-5.5 or world.shifts>0
+				pip_coordinate_origin=world.player
+				resume()
 		else:
 			world.message="Save unavailable or incompatible; starting a new route."
 			intro_active=experience=="pip"
 	update_ui(); view.sync(world)
 func resume()->void:
 	intro_active=false
-	paused=false; Input.mouse_mode=Input.MOUSE_MODE_VISIBLE if view.survey or specimen.visible else Input.MOUSE_MODE_CAPTURED
+	paused=false; Input.mouse_mode=Input.MOUSE_MODE_VISIBLE if view.survey or exhibit_visible() or experience=="pip" and world.won else Input.MOUSE_MODE_CAPTURED
+func make_width_bar(parent:Control,color:Color)->ProgressBar:
+	var bar:=ProgressBar.new(); parent.add_child(bar)
+	bar.max_value=2.1; bar.step=0.001; bar.show_percentage=false
+	bar.custom_minimum_size.y=16; bar.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	var fill:=StyleBoxFlat.new(); fill.bg_color=color; bar.add_theme_stylebox_override("fill",fill)
+	var background:=StyleBoxFlat.new(); background.bg_color=Color("263d4b"); bar.add_theme_stylebox_override("background",background)
+	return bar
+func exhibit_visible()->bool:
+	return specimen.visible or (pip_slice_exercise!=null and pip_slice_exercise.visible) or (pip_rotation!=null and pip_rotation.visible)
+func open_pip_rotation()->void:
+	if experience!="pip" or world.transitioning: return
+	pip_rotation_offered=true; view.preview_enabled=false
+	pip_rotation.reset_practice_stage(0); pip_rotation.show()
+	jumping=false; sprint.reset(); resume(); update_ui()
+func close_pip_rotation()->void:
+	pip_rotation.hide(); resume(); update_ui()
+func finish_pip_rotation()->void:
+	world.pip_rotation_done=true
+	if world.cell==2: world.remember()
+	close_pip_rotation()
+func offer_pip_rotation()->void:
+	if experience=="pip" and guide_enabled and not world.pip_rotation_done and not pip_rotation_offered and not paused and not exhibit_visible() and not view.survey and not world.transitioning and world.cell==2: open_pip_rotation()
+func open_pip_slice()->void:
+	if experience!="pip" or world.transitioning: return
+	pip_slice_seen=true
+	view.preview_enabled=false
+	pip_slice_exercise.reset()
+	pip_slice_exercise.show()
+	jumping=false; sprint.reset(); resume(); update_ui()
+func close_pip_slice()->void:
+	pip_slice_exercise.hide()
+	resume(); update_ui()
+func offer_pip_slice()->void:
+	if experience=="pip" and guide_enabled and not pip_slice_seen and not paused and not exhibit_visible() and not view.survey and not view.preview_enabled and not world.transitioning and world.cell==0 and world.player.x>=-5.5 and world.player.w<1.0 and world.frame.mode==0:
+		open_pip_slice()
 func toggle_menu()->void:
 	if intro_active:
 		intro_active=false; paused=true
 	else: paused=not paused
 	jumping=false; sprint.reset()
-	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE if paused or view.survey else Input.MOUSE_MODE_CAPTURED
+	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE if paused or view.survey or experience=="pip" and world.won else Input.MOUSE_MODE_CAPTURED
 func restart()->void:
 	reviewed_card=-1
 	pip_observed_state={}; pip_toast_text=""
 	world=Catalog.create(experience); view.revision=""; view.yaw=-PI/2; view.pitch=0; view.survey=false; view.preview_enabled=false; specimen.hide()
 	if experience=="pip":
+		pip_slice_seen=false
+		pip_rotation_offered=false; pip_rotation.hide()
+		pip_slice_exercise.hide()
+		pip_coordinate_origin=world.player
+		pip_coordinate_changed_at=[0,0,0,0]
 		intro_active=true; paused=true; Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
 	else: resume()
 func load_bookmark(station:int)->void:
 	if not presentation_mode or not world.supports_presets: return
 	world.bookmark(station); view.revision=""; view.yaw=-PI/2; view.pitch=0; view.survey=false; specimen.hide(); resume()
 func toggle_survey()->void:
-	if paused or specimen.visible: return
+	if paused or exhibit_visible(): return
 	view.preview_enabled=false
 	view.survey=not view.survey; jumping=false; sprint.reset(); orbiting=false
 	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE if view.survey else Input.MOUSE_MODE_CAPTURED
 func toggle_specimen()->void:
-	if world.transitioning: return
+	if world.transitioning or (pip_slice_exercise!=null and pip_slice_exercise.visible) or (pip_rotation!=null and pip_rotation.visible): return
 	specimen.visible=not specimen.visible; jumping=false; sprint.reset()
 	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE if specimen.visible or paused or view.survey else Input.MOUSE_MODE_CAPTURED
 func next_action()->String:
@@ -204,6 +329,27 @@ func show_pip_toast(message:String)->void:
 	pip_toast_text=message
 	pip_toast_until=Time.get_ticks_msec()+3300
 
+func recover_station()->void:
+	world.recover(); jumping=false; sprint.reset()
+	if experience=="pip":
+		reviewed_card=-1; help_depth=0
+		view.preview_enabled=false
+		update_pip_feedback()
+		show_pip_toast("Recovered the last checkpoint.")
+
+func use_grip(action:int)->void:
+	var before:int=world.grip.hold
+	var previous_message:String=world.message
+	world.interact(action,view.forward())
+	if experience=="pip" and not world.transitioning:
+		update_pip_feedback()
+		# A failed pickup or rejected release gets its immediate feedback even
+		# though the primary teaching card remains on the required action.
+		if before==world.grip.hold and before!=action and not world.won:
+			show_pip_toast(world.message)
+		elif before==action and world.message!=previous_message and (world.grip.hold==before or world.message.begins_with("No handoff") or world.cell==4 and not world.won):
+			show_pip_toast(world.message)
+
 func commit_frame(mode:int)->bool:
 	var previous_message:String=world.message
 	if world.request_frame(mode,view.forward()):
@@ -216,68 +362,128 @@ func commit_frame(mode:int)->bool:
 
 func update_pip_feedback()->void:
 	if experience!="pip": return
-	var fit:String=world.fit_feedback()
-	var fit_state:=""
-	if fit.begins_with("SLOT"):
-		fit_state="large" if fit.contains("too large") else "aligned" if fit.contains("Whole key fits") else "offset"
-	var state:Dictionary={"cell":world.cell,"frame":world.frame.mode,"hold":world.grip.hold,"docked":world.docked,"powered":world.circuit_on,"fit":fit_state,"courier_started":world.courier_started}
+	var state:Dictionary={"cell":world.cell,"frame":world.frame.mode,"hold":world.grip.hold,"docked":world.docked,"powered":world.circuit_on,"instruction":world.pip_text(0)}
 	if pip_observed_state.is_empty():
 		pip_observed_state=state
 		return
-	if state.powered and not pip_observed_state.powered:
-		show_pip_toast("The cube traveled into hidden Y. Follow the green rail.")
+	if state.instruction!=pip_observed_state.instruction:
+		pip_toast_until=0
+		if reviewed_card<0: help_depth=0
+	if state.frame!=pip_observed_state.frame and not world.transitioning:
+		show_pip_toast("Frame changed. Your four coordinates stayed fixed.")
+	elif state.hold==world.Grip.Hold.RELEASED and pip_observed_state.hold==world.Grip.Hold.RESIZE:
+		show_pip_toast("Size kept at %.2f." % world.box.scale)
 	elif state.docked and not pip_observed_state.docked:
-		show_pip_toast("Right pad. Watch the courier lift the cube; Q shows hidden Y.")
-	elif state.cell>pip_observed_state.cell:
-		show_pip_toast(["","Doorway crossed. Find the sizing gauge.","Slot cleared. Carry the key along W.","Watch the courier's first trip. Q reveals its route."][mini(state.cell,3)])
-	elif state.courier_started and not pip_observed_state.courier_started:
-		show_pip_toast("The courier is moving. Watch where it reappears.")
-	elif state.frame!=pip_observed_state.frame and not world.transitioning:
-		if state.cell==0 and world.player.w>=3.9 and world.player.w<=8.1:
-			show_pip_toast("The doorway is open. Walk through." if state.frame==0 else "W is aligned. Press 1 for XYZ.")
-		else:
-			show_pip_toast("W is visible. Follow the lit rail." if state.frame==1 and state.cell==0 else "Follow W to the doorway band." if state.frame==0 and state.cell==0 else "Frame changed. Your 4D position stayed the same.")
-	elif state.fit!=pip_observed_state.fit and not state.fit.is_empty():
-		show_pip_toast("The key clears the slot." if state.fit=="aligned" else "The key hits the rim. Shrink it at the gauge." if state.fit=="large" else "The key needs a different Y or W alignment.")
-	elif state.hold!=pip_observed_state.hold:
-		if state.hold==world.Grip.Hold.RESIZE: show_pip_toast("Move toward the gauge to shrink the key; press G to keep the size.")
-		elif state.hold==world.Grip.Hold.CARRY: show_pip_toast("T carries the key at its current size.")
+		show_pip_toast("Delivery pad accepted the cube.")
 	pip_observed_state=state
 
+func update_pip_axes()->void:
+	var now:=Time.get_ticks_msec()
+	var coordinates:=PackedStringArray()
+	var visible_axes:=PackedStringArray()
+	for i in range(4):
+		if absf(world.player[i]-pip_coordinate_origin[i])>0.005:
+			pip_coordinate_changed_at[i]=now
+		var value:="%s %.2f" % [world.Frame.AXIS_NAMES[i],world.player[i]]
+		if now-pip_coordinate_changed_at[i]<900 and pip_coordinate_changed_at[i]!=0:
+			value="[b]"+value+"[/b]"
+		coordinates.append("[color=#%s]%s[/color]" % [PIP_AXIS_COLORS[i],value])
+		if i!=world.frame.hidden(): visible_axes.append("[color=#%s]%s[/color]" % [PIP_AXIS_COLORS[i],world.Frame.AXIS_NAMES[i]])
+	pip_coordinate_origin=world.player
+	var hidden:int=world.frame.hidden()
+	var gravity_axis:int=world.frame.gravity
+	var gravity_text:="[color=#%s][b]↓ −%s[/b][/color]" % [PIP_AXIS_COLORS[gravity_axis],world.Frame.AXIS_NAMES[gravity_axis]]
+	var description:="Visible — %s    Hidden — [color=#%s]%s[/color]    Gravity %s" % [", ".join(visible_axes),PIP_AXIS_COLORS[hidden],world.Frame.AXIS_NAMES[hidden],gravity_text]
+	if world.transitioning:
+		description="Turning your slice · coordinates stay fixed"
+		if world.pip_frame_lesson():
+			var target_gravity:int=world.Frame.priority_axis(world.to_mode)
+			var target_text:="[color=#%s][b]↓ −%s[/b][/color]" % [PIP_AXIS_COLORS[target_gravity],world.Frame.AXIS_NAMES[target_gravity]]
+			description="Gravity %s → %s   ·   Turning slice" % [gravity_text,target_text]
+	var frame_keys:=PackedStringArray()
+	for i in range(4):
+		var choice:="%d %s" % [i+1,world.Frame.MODES[i].name]
+		frame_keys.append("[b][color=#ffffff]"+choice+"[/color][/b]" if i==world.frame.mode else "[color=#91a9b8]"+choice+"[/color]")
+	pip_axes.text=description+"\n"+"     ".join(coordinates)+"\n[font_size=15]"+"    ".join(frame_keys)+"[/font_size]"
+
+func pip_direction_text()->String:
+	if view.preview_enabled or view.survey: return ""
+	var target=world.pip_movement_target()
+	if target==null: return ""
+	var delta:Vector3=world.frame.to_view(target-world.player)
+	delta.y=0
+	if delta.length()<0.1: return ""
+	var forward_amount:=delta.dot(view.movement(Vector3.FORWARD))
+	var side_amount:=delta.dot(view.movement(Vector3.RIGHT))
+	var control:="W · forward" if forward_amount>=0.0 else "S · back"
+	if absf(side_amount)>absf(forward_amount): control="D · right" if side_amount>=0.0 else "A · left"
+	return "\nMovement hint — "+control
+
 func update_ui()->void:
+	if experience=="pip" and view.preview_enabled and not world.transitioning and view.preview_progress>=0.8:
+		world.pip_examined_echo(view.preview_target_mode)
 	update_pip_feedback()
-	view.contact_hints=experience!="pip" and not clean and not paused and not specimen.visible
-	preview_label.visible=experience=="pip" and view.preview_enabled and not paused and not specimen.visible
+	var in_exhibit:=exhibit_visible()
+	view.contact_hints=experience!="pip" and not clean and not paused and not in_exhibit
+	preview_label.visible=experience=="pip" and view.preview_enabled and not paused and not in_exhibit
 	if preview_label.visible:
-		preview_label.text="4D ECHO · %s\nMouse · turn ghost   Tab · choose axes\nEnter · enter selected axes   Q · close" % view.preview_direction_name(world)
-	ruler.world=world; ruler.visible=view.survey and not paused and not specimen.visible and not clean; ruler.queue_redraw()
+		preview_label.text="4D ECHO · %s → %s · %.0f%% preview\nMouse left: toward target · right: toward live\nTab · axes   Enter · enter selected axes   Q · close" % [world.Frame.MODES[world.frame.mode].name,view.preview_direction_name(world),view.preview_progress*100.0]
+	ruler.world=world; ruler.visible=view.survey and not paused and not in_exhibit and not clean; ruler.queue_redraw()
 	mode_button.text="Mode: %s · switch to %s" % ["Presentation" if presentation_mode else "Guided play","Guided play" if presentation_mode else "Presentation"]
 	pip_button.text="Pip commentary: "+("On" if guide_enabled else "Off")
 	preset_panel.visible=presentation_mode and world.supports_presets
 	if experience=="pip": next_level_button.visible=world.won
 	menu_feedback.text=world.message
-	pip_panel.visible=guide_enabled and not paused and not specimen.visible and not clean
+	pip_panel.visible=guide_enabled and not paused and not in_exhibit and not clean
 	if experience=="pip":
-		if help_depth==0: pip_label.text="PIP / "+Pip.brief(world)+"\nH · details"
-		elif reviewed_card>=0: pip_label.text="PIP / FIELD NOTE %d OF 5\n%s\n, / . browse · H close" % [reviewed_card+1,world.lesson_cards()[reviewed_card]]
-		else: pip_label.text="PIP / "+Pip.text(world,2)+"\n, / . review lessons · H close"
+		var complete_now:bool=world.won and not paused and not in_exhibit
+		if complete_now and not pip_complete.visible: Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+		pip_complete.visible=complete_now
+		if view.preview_enabled and not world.transitioning and reviewed_card<0:
+			pip_label.text="PIP / "+world.pip_preview_text(view.preview_target_mode)
+			if help_depth>0:
+				pip_label.text+="\n"+world.pip_echo_hint(view.preview_target_mode,help_depth)
+			pip_label.text+="\nH · "+["hint","steps","close"][help_depth]
+		elif help_depth==0: pip_label.text="PIP / "+Pip.brief(world)+"\nH · hint"
+		elif reviewed_card>=0: pip_label.text="PIP / FIELD NOTE %d OF %d\n%s\n, / . browse · H close" % [reviewed_card+1,world.lesson_cards().size(),world.lesson_cards()[reviewed_card]]
+		else: pip_label.text="PIP / "+Pip.text(world,help_depth)+"\n"+world.pip_hint_detail(help_depth)+pip_direction_text()+"\n, / . review · B restore checkpoint (you, cube, puzzle) · H "+("steps" if help_depth==1 else "close")
 		pip_archive_label.text=world.lesson_cards()[reviewed_card if reviewed_card>=0 else world.current_lesson()]
 	else:
 		pip_label.text="PIP / "+Pip.text(world,help_depth)+"\n\nH · more help (%d / 4)" % (help_depth+1)
-	pip_toast_panel.visible=experience=="pip" and guide_enabled and not paused and not specimen.visible and Time.get_ticks_msec()<pip_toast_until
+	pip_toast_panel.visible=experience=="pip" and guide_enabled and not paused and not in_exhibit and Time.get_ticks_msec()<pip_toast_until
 	if pip_toast_panel.visible: pip_toast_label.text=pip_toast_text
-	menu.visible=paused and not intro_active
-	if experience=="pip": intro_panel.visible=paused and intro_active
-	math_panel.visible=math_visible and not paused and not specimen.visible and not clean
-	crown_diagram.world=world; crown_diagram.visible=experience!="pip" and world.cell==3 and not paused and not specimen.visible and not clean; crown_diagram.queue_redraw()
-	header.visible=not clean and not paused and not specimen.visible; objective.visible=not clean and not paused and not specimen.visible and (experience!="pip" or not guide_enabled); status.visible=not clean and not paused and not specimen.visible; cross.visible=not view.survey and not paused and not specimen.visible
+	menu.visible=paused and not intro_active and not in_exhibit
+	if experience=="pip": intro_panel.visible=paused and intro_active and not in_exhibit
+	math_panel.visible=math_visible and not paused and not in_exhibit and not clean
+	crown_diagram.world=world; crown_diagram.visible=experience!="pip" and world.cell==3 and not paused and not in_exhibit and not clean; crown_diagram.queue_redraw()
+	header.visible=not clean and not paused and not in_exhibit; objective.visible=not clean and not paused and not in_exhibit and (experience!="pip" or not guide_enabled); status.visible=not clean and not paused and not in_exhibit; cross.visible=not view.survey and not paused and not in_exhibit
 	var frame_name:String=world.Frame.MODES[world.frame.mode].name
 	if world.transitioning: frame_name="%s → %s · %.0f%%" % [world.Frame.MODES[world.from_mode].name,world.Frame.MODES[world.to_mode].name,world.transition_time*100]
 	header.text="%s · %02d / %s\n%s · X %.2f Y %.2f Z %.2f W %.2f%s" % [world.title,world.cell+1,world.level_titles[world.cell],frame_name,world.player.x,world.player.y,world.player.z,world.player.w," · PRESENTER PRESET" if world.preset_used else ""]
+	if experience=="pip":
+		header.text="%s · %s" % [world.title,"FOUR FRAMES / GRAVITY" if world.pip_frame_lesson() else world.level_titles[world.cell]]
+		pip_axes.visible=header.visible
+		update_pip_axes()
+		pip_compass.world=world
+		pip_compass.visible=header.visible and guide_enabled and not view.survey and not world.transitioning and not view.preview_enabled and not world.won
+		if pip_compass.visible: pip_compass.queue_redraw()
+		pip_fit_panel.visible=header.visible and not view.preview_enabled and (world.cell==1 and not world.pip_frame_lesson() or world.cell==4 and world.player.w<world.Layout.PIP_FINAL_SLOT)
+		pip_courier_map.world=world
+		pip_courier_map.visible=header.visible and guide_enabled and world.cell==3 and world.frame.mode==1 and not world.circuit_on
+		if pip_courier_map.visible: pip_courier_map.queue_redraw()
+		if pip_fit_panel.visible:
+			pip_size_bar.value=world.box.half_extents().y*2.0
+			var fill:=pip_size_bar.get_theme_stylebox("fill") as StyleBoxFlat
+			fill.bg_color=Color("72f5a3") if world.pip_size_ready() else Color("edba78")
+			pip_fit_label.text="Cube width %.2f · size %.2f\n1.00 = original width 2.00\n%s" % [world.box.half_extents().y*2.0,world.box.scale,world.fit_feedback().replace("SLOT · ","")]
 	objective.text="NEXT / "+(next_action() if presentation_mode else Pip.goal(world))+"\n\n"+fit_message()
 	if hints and experience=="relay": objective.text+="\n\nT preserves size; G changes real scale. Put down the current grip before taking the other.\nV: compare geometry · C: appearance only · F: inspection · B: local recovery.\nOptional wall-gravity alcove: set the key down, reach X≈27.3 / Y≈4, press 3, then 1 to return."
 	var hold:String=["Hands free","G: resizing / G commits","T: carrying / T puts down"][world.grip.hold]
 	status.text="KEY SIZE %.2f · %s\n%s" % [world.box.scale,hold,world.message] if experience=="pip" else "KEY SIZE %.2f · %s · %s\n%s\nF inspect · V specimen · C materials · M math · H steps · O transition speed · P menu\n%s" % [world.box.scale,hold,"PHYSICS PAUSED" if view.survey or paused or world.transitioning or specimen.visible else "FIRST PERSON",world.message,"PRESET ACTIVE" if world.preset_used else "CONTINUOUS ROUTE · %.0f s active play · %d shifts" % [world.elapsed,world.shifts]]
+	if experience=="pip" and guide_enabled:
+		status.text="" if world.cell==0 or world.pip_frame_lesson() else "KEY SIZE %.2f · %s" % [world.box.scale,hold]
+	elif experience=="pip" and world.cell==0: status.text=world.message
+	if experience=="pip" and world.grip.held!=null: status.text+="\nHeld cube is shown translucent so you can see the room."
 	var b:Dictionary=world.basis()
 	technical.text="LIVE 4D FRAME / M to hide\nVisible rows (X,Y,Z,W):\n%s\n%s\n%s\nHidden normal:\n%s\n\nn · (v − player) = 0\n4D linear rotation: 4×4\nAffine transform: 5×5\nLinear projection: 3×4\n\nSlice points: %d · triangles: %d\nCPU view update: %.2f ms\nFPS: %.0f\n\nTween: visual geometry only.\nSwept-box physics at endpoints.\nC: material blend %.2f" % [str(b.rows[0]),str(b.rows[1]),str(b.rows[2]),str(b.normal),view.slice_vertices,view.slice_triangles,view.last_cost_usec/1000.0,Engine.get_frames_per_second(),view.material_blend]
 	if world.cell==3:
@@ -287,9 +493,7 @@ func update_ui()->void:
 	if world.cell==3 and experience=="pip": technical.text="4D COURIER / XZW slice\nHidden Y coordinate: %.2f\nCourier loop: %.1f / %.1f s\nSolid: intersection with current Y slice\nQ: projection of full 4D cube, pads and courier\nCube on pad: %s\nNo frame switch is needed here." % [world.courier_position().y,world.courier_phase(),world.COURIER_PERIOD,"yes" if world.docked else "no"]
 
 func _physics_process(dt:float)->void:
-	if not paused and not specimen.visible and get_window().has_focus():
-		if view.preview_enabled and view.preview_target_mode>=0:
-			view.advance_frame_preview(dt)
+	if not paused and not exhibit_visible() and get_window().has_focus():
 		if world.transitioning:
 			world.advance_transition(dt); jumping=false
 			if view.preview_enabled and not world.transitioning and view.preview_target_mode<0:
@@ -300,21 +504,25 @@ func _physics_process(dt:float)->void:
 			world.step(view.movement(local),jumping,dt,view.forward(),sprint.active); jumping=false
 			var turn:=float(Input.is_physical_key_pressed(KEY_RIGHT))-float(Input.is_physical_key_pressed(KEY_LEFT))
 			if turn!=0: world.turn(turn*45*dt)
+			offer_pip_slice()
+			offer_pip_rotation()
 		view.material_blend=move_toward(view.material_blend,material_target,dt*0.8)
 	view.sync(world); update_ui()
 func _unhandled_input(event:InputEvent)->void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		var k:int=event.physical_keycode
 		if k==KEY_ESCAPE or k==KEY_P:
-			if specimen.visible: specimen.hide(); resume()
+			if pip_slice_exercise!=null and pip_slice_exercise.visible: close_pip_slice()
+			elif pip_rotation!=null and pip_rotation.visible: close_pip_rotation()
+			elif specimen.visible: specimen.hide(); resume()
 			else: toggle_menu()
 			return
 		if k>=KEY_F1 and k<=KEY_F4 and presentation_mode and world.supports_presets: load_bookmark(k-KEY_F1); return
 		if k==KEY_V: toggle_specimen(); return
+		if exhibit_visible(): return
 		if paused:
 			if k==KEY_ENTER: resume()
 			return
-		if specimen.visible: return
 		if k==KEY_Q and experience=="pip":
 			if world.transitioning and not view.preview_enabled: return
 			if view.survey: toggle_survey()
@@ -330,6 +538,8 @@ func _unhandled_input(event:InputEvent)->void:
 				if not world.transitioning: view.begin_frame_preview(world,(view.preview_target_mode+1)%4)
 				return
 		match k:
+			KEY_ENTER:
+				if experience=="pip" and world.start_courier(): update_ui()
 			KEY_COMMA:
 				if experience=="pip" and help_depth>0: review_card(-1)
 			KEY_PERIOD:
@@ -338,31 +548,31 @@ func _unhandled_input(event:InputEvent)->void:
 				if presentation_mode: clean=not clean
 			KEY_M: math_visible=not math_visible
 			KEY_H:
-				help_depth=0 if experience=="pip" and help_depth>0 else 2 if experience=="pip" else (help_depth+1)%4
+				help_depth=(0 if reviewed_card>=0 else (help_depth+1)%3) if experience=="pip" else (help_depth+1)%4
 				if experience=="pip": reviewed_card=-1
 				hints=help_depth>0 and presentation_mode
 			KEY_C: material_target=1.0-material_target
 			KEY_O: world.transition_duration=2.6 if world.transition_duration<1 and world.transition_duration>0 else 0.0 if world.transition_duration>1 else 0.9; world.message="Transition duration %.1f s (normal / slow / instant)" % world.transition_duration
 			KEY_F: toggle_survey()
 			KEY_X: view.xray=not view.xray
-			KEY_B: world.recover(); jumping=false; sprint.reset()
+			KEY_B: recover_station()
 			KEY_R: restart()
 			KEY_1,KEY_2,KEY_3,KEY_4:
 				commit_frame(k-KEY_1)
 			KEY_T,KEY_G:
-				if not view.survey: world.interact(world.Grip.Hold.CARRY if k==KEY_T else world.Grip.Hold.RESIZE,view.forward())
+				if not view.survey: use_grip(world.Grip.Hold.CARRY if k==KEY_T else world.Grip.Hold.RESIZE)
 			KEY_U:
 				if not view.survey and not world.transitioning: world.unseat()
 			KEY_SPACE:
 				if not view.survey and not world.transitioning: jumping=true
 	if event is InputEventKey and event.physical_keycode==KEY_W and not event.echo:
-		if event.pressed and not paused and not view.survey and not specimen.visible and not world.transitioning: sprint.press(Time.get_ticks_msec())
+		if event.pressed and not paused and not view.survey and not exhibit_visible() and not world.transitioning: sprint.press(Time.get_ticks_msec())
 		else: sprint.release()
 	if event is InputEventMouseButton and view.survey:
 		if event.button_index==MOUSE_BUTTON_LEFT: orbiting=event.pressed
 		if event.pressed and event.button_index==MOUSE_BUTTON_WHEEL_UP: view.zoom=maxf(10,view.zoom-2)
 		if event.pressed and event.button_index==MOUSE_BUTTON_WHEEL_DOWN: view.zoom=minf(45,view.zoom+2)
-	if event is InputEventMouseMotion and not paused and not specimen.visible:
+	if event is InputEventMouseMotion and not paused and not exhibit_visible():
 		if view.survey and orbiting:
 			view.orbit_yaw-=event.relative.x*0.006; view.orbit_pitch=clampf(view.orbit_pitch+event.relative.y*0.006,-1.45,1.45)
 		elif not view.survey and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED and not world.transitioning:
@@ -385,7 +595,7 @@ func save_game()->void:
 func review_card(direction:int)->void:
 	if experience!="pip": return
 	if reviewed_card<0: reviewed_card=world.current_lesson()
-	reviewed_card=clampi(reviewed_card+direction,0,4)
+	reviewed_card=clampi(reviewed_card+direction,0,world.lesson_cards().size()-1)
 
 func leave_for(scene:String)->void:
 	if world.transitioning: world.cancel_transition()

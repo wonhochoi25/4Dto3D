@@ -8,7 +8,7 @@ import tempfile
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--godot', default=os.environ.get('GODOT_BIN', str(Path.home() / 'Applications/Godot.app/Contents/MacOS/Godot')))
-parser.add_argument('--rendered', action='store_true', help='Render scene captures to /tmp/showcase-*.png')
+parser.add_argument('--rendered', action='store_true', help='Render scene captures to .godot/showcase-*.png and .godot/teammate-*.png')
 args = parser.parse_args()
 project = Path(__file__).resolve().parents[2]
 failed = False

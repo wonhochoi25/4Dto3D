@@ -36,3 +36,5 @@ python3 game/tests/run_tests.py --rendered
 The game suite covers the continuous key-to-exit solution, interpolated frames, mode switching, recovery, saves, 4D lights, contact hints and rendering. Core and lab regression scripts remain under `tests/`.
 
 The final game combines the team's Pip/Missing Span teaching and interaction work with the Folded Relay's grounded exploration and presentation pipeline. The teammate levels are maintained under `game/levels/pip/` and `game/levels/missing_span/`; [their guide](docs/TEAMMATE_LEVELS.md) explains the adaptations and routes. Earlier proof-of-concept campaigns were retired after extracting reusable services; [history and recovery notes](docs/history/README.md) explain where to find them in Git.
+
+The [Learn with Pip redesign plan](docs/LEARN_WITH_PIP_REDESIGN.md) describes the proposed ten-lesson tutorial and its four-to-five-minute completion target.

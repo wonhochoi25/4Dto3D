@@ -32,7 +32,7 @@ func run()->void:
 	game.world.remember(); var checkpoint:Dictionary=game.world.snapshot()
 	game.world.player=Vector4.ZERO; game.world.box.scale=0.5; game.world.circuit_on=false; game.world.recover()
 	check(game.world.player==checkpoint.player and game.world.box.scale==checkpoint.scale and game.world.circuit_on,"Single recovery schema restores mechanism and key")
-	var path:="/tmp/folded-relay-unified-save-test.cfg"
+	var path:=ProjectSettings.globalize_path("res://.godot/folded-relay-unified-save-test.cfg")
 	check(Save.write(path,game.world,"presentation")==OK,"Versioned save writes")
 	var state:=Save.read(path,World.new())
 	check(not state.is_empty() and state.player==game.world.player and state.key==game.world.box.position,"Same save schema loads in either mode")
