@@ -10,7 +10,7 @@ static func goal(w:RefCounted)->String:
 static func brief(w:RefCounted)->String:
 	if w.experience_id!="pip": return text(w,0)
 	if w.transitioning: return "The slice is turning; your 4D coordinates stay fixed."
-	if w.won: return "Delivery complete. Try The Missing Span from the menu."
+	if w.won: return "Delivery complete. Try The Folded Relay from the menu."
 	if w.circuit_on: return "Pulse connected. Press 2 for XZW, then follow the green W rail past W 13.3." if w.frame.mode!=1 else "Pulse connected. Follow the green W rail past W 13.3."
 	if w.courier_started: return "Press 2 for XZW and follow W into the last room first." if w.player.w<8.5 else "Track the moving cube in Q. Left click when it meets the receiver ghost."
 	if w.grip.hold==w.Grip.Hold.RESIZE: return "Move toward the gauge until the key fits; press G to keep that size."

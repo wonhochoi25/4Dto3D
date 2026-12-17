@@ -2,6 +2,7 @@ extends "res://game/runtime/slice_view.gd"
 ## Every room solid uses the same general hyperplane intersection as the key.
 const FrameTween=preload("res://game/presentation/frame_tween.gd")
 const Frame=preload("res://game/runtime/frame.gd")
+const RelayRoutes=preload("res://game/levels/projected_relay/routes.gd")
 var surfaces:Array=[]
 var destination_ghost:=Hull.new()
 var contact_hints:=true
@@ -10,7 +11,11 @@ var contact_dots:Array[MeshInstance3D]=[]
 var contact_leaders:=MeshInstance3D.new()
 var surface_materials:Dictionary={}
 const Surface=preload("res://game/rendering/materials/surface.gdshader")
+const AxisGhost=preload("res://game/rendering/materials/axis_ghost.gdshader")
 var material_blend:=1.0
+var axis_object_material:=ShaderMaterial.new()
+var axis_preview_material:=ShaderMaterial.new()
+var preview_surface_materials:Array[ShaderMaterial]=[]
 var labels:Array[Label3D]=[]
 var local_lights:Array[OmniLight3D]=[]
 var fixture_emitters:Array=[]
@@ -44,6 +49,16 @@ var courier_word_source:Control
 var courier_sign:=Label3D.new()
 var courier_sign_board:=Hull.new()
 var courier_preview_key:=Hull.new()
+var first_room_box_link:=MeshInstance3D.new()
+var first_room_box_label:=Label3D.new()
+var circuit_trace:=MeshInstance3D.new()
+var circuit_sockets:=MeshInstance3D.new()
+var route_copper:Array[MeshInstance3D]=[]
+var route_oxide:Array[MeshInstance3D]=[]
+var route_labels:Array[Label3D]=[]
+var route_targets:Array[MeshInstance3D]=[]
+var route_pulses:Array[MeshInstance3D]=[]
+var route_outputs:Array[MeshInstance3D]=[]
 var courier_preview_pads:Array[Hull]=[]
 var courier_pad_labels:Array[Label3D]=[]
 var slice_vertices:=0
@@ -80,10 +95,21 @@ func _ready()->void:
 	add_child(courier_slice); add_child(courier_projection)
 	courier_projection.face_material.no_depth_test=true; courier_projection.edge_material.no_depth_test=true
 	courier_path.mesh=ImmediateMesh.new(); courier_path.material_override=_preview_line_material(Color(1.0,0.76,0.37,0.65)); add_child(courier_path)
+	circuit_trace.mesh=ImmediateMesh.new(); circuit_trace.material_override=_preview_line_material(Color(1.0,0.72,0.30,1.0)); add_child(circuit_trace)
+	circuit_sockets.mesh=ImmediateMesh.new(); circuit_sockets.material_override=_preview_line_material(Color(0.58,1.0,0.77,1.0)); add_child(circuit_sockets)
+	for index in range(3):
+		var copper:=MeshInstance3D.new(); copper.mesh=ImmediateMesh.new(); copper.material_override=_preview_line_material(Color("ffca75")); add_child(copper); route_copper.append(copper)
+		var oxide:=MeshInstance3D.new(); oxide.mesh=ImmediateMesh.new(); oxide.material_override=_preview_line_material(Color("9b4e3a")); add_child(oxide); route_oxide.append(oxide)
+		var tag:=Label3D.new(); tag.text=["A","B","C"][index]; tag.billboard=BaseMaterial3D.BILLBOARD_ENABLED; tag.no_depth_test=true; tag.font_size=90; tag.pixel_size=0.004; tag.outline_size=8; tag.modulate=Color("ffe0a8"); add_child(tag); route_labels.append(tag)
+		for group in [route_targets,route_pulses,route_outputs]:
+			var dot:=MeshInstance3D.new(); var sphere:=SphereMesh.new(); sphere.radius=0.23 if group==route_targets else 0.15; sphere.height=sphere.radius*2; dot.mesh=sphere
+			dot.material_override=_preview_line_material(Color("ffca75")); dot.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(dot); group.append(dot)
 	courier_word_mesh.mesh=ImmediateMesh.new(); courier_word_mesh.material_override=_preview_line_material(Color(1.0,0.88,0.53,1.0)); add_child(courier_word_mesh)
 	add_child(courier_sign_board)
 	courier_sign.billboard=BaseMaterial3D.BILLBOARD_ENABLED; courier_sign.no_depth_test=true; courier_sign.font_size=68; courier_sign.pixel_size=0.005; courier_sign.outline_size=10; courier_sign.modulate=Color("ffe2a6"); courier_sign.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER; add_child(courier_sign)
 	add_child(courier_preview_key); courier_preview_key.face_material.no_depth_test=true; courier_preview_key.edge_material.no_depth_test=true
+	first_room_box_link.mesh=ImmediateMesh.new(); first_room_box_link.material_override=_preview_line_material(Color("ffe6a9")); first_room_box_link.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(first_room_box_link)
+	first_room_box_label.billboard=BaseMaterial3D.BILLBOARD_ENABLED; first_room_box_label.no_depth_test=true; first_room_box_label.font_size=31; first_room_box_label.pixel_size=0.0035; first_room_box_label.outline_size=6; first_room_box_label.modulate=Color("ffe6a9"); add_child(first_room_box_label)
 	for n in range(2):
 		var preview_pad:=Hull.new(); add_child(preview_pad); preview_pad.face_material.no_depth_test=true; preview_pad.edge_material.no_depth_test=true; courier_preview_pads.append(preview_pad)
 		var pad_label:=Label3D.new(); pad_label.billboard=BaseMaterial3D.BILLBOARD_ENABLED; pad_label.no_depth_test=true; pad_label.font_size=46; pad_label.pixel_size=0.005; pad_label.outline_size=9; pad_label.modulate=Color("ffe2a6"); add_child(pad_label); courier_pad_labels.append(pad_label)
@@ -95,6 +121,13 @@ func _ready()->void:
 		var dot:=MeshInstance3D.new(); var sphere:=SphereMesh.new(); sphere.radius=0.045; sphere.height=0.09; dot.mesh=sphere
 		var mat:=StandardMaterial3D.new(); mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED; mat.no_depth_test=true; dot.material_override=mat; add_child(dot); contact_dots.append(dot)
 	conductor_material.shader=preload("res://game/rendering/materials/key.gdshader")
+	axis_object_material.shader=Surface
+	axis_object_material.set_shader_parameter("tint",Color("4a6775"))
+	axis_object_material.set_shader_parameter("surface_kind",3.0)
+	axis_object_material.set_shader_parameter("blend_amount",1.0)
+	axis_object_material.set_shader_parameter("axis_theme",1.0)
+	axis_preview_material.shader=AxisGhost
+	axis_preview_material.set_shader_parameter("opacity",0.58)
 	for child in get_children():
 		if child is WorldEnvironment:
 			child.environment.ambient_light_energy=0.48
@@ -126,8 +159,16 @@ func render_solid(index:int,low:Vector4,high:Vector4,color:Color,w:RefCounted,b:
 	var material_key:=str(color)+"/"+str(kind)
 	if not surface_materials.has(material_key):
 		var mat:=ShaderMaterial.new(); mat.shader=Surface; mat.set_shader_parameter("tint",color); mat.set_shader_parameter("surface_kind",float(kind)); mat.set_shader_parameter("blend_amount",material_blend); surface_materials[material_key]=mat
+	surface_materials[material_key].set_shader_parameter("axis_theme",1.0 if w.experience_id=="projected_relay" else 0.0)
+	surface_materials[material_key].set_shader_parameter("axis_mix",axis_visibility(b.rows))
 	node.surface.material_override=surface_materials[material_key] if not translucent else node.face_material
 	slice_vertices+=data.points.size(); slice_triangles+=node.hull.get("triangles",[]).size()
+
+func axis_visibility(rows:Array[Vector4])->Vector4:
+	var result:=Vector4.ZERO
+	for axis in range(4):
+		for row in rows: result[axis]+=absf(row[axis])
+	return result
 func sync(w:RefCounted)->void:
 	var started:=Time.get_ticks_usec()
 	var b:Dictionary=w.basis()
@@ -144,9 +185,9 @@ func sync(w:RefCounted)->void:
 			if wall.role=="floor": color=Color("344753")
 			if wall.role in ["fold_out","fold_back"]: color=Color("527e85")
 			if wall.role=="slot": color=Color("3d8c8b")
-			if wall.role=="final_gate": color=Color("c86a50")
+			if wall.role in ["final_gate","phase_gate","projection_gate"]: color=Color("c86a50")
 			if wall.role=="gravity_wall": color=Color("a38c66")
-			var kind:int=1 if wall.role=="floor" else 2 if wall.role=="ceiling" else 4 if wall.role=="gravity_wall" else 3 if wall.role in ["slot","final_gate"] else 0
+			var kind:int=1 if wall.role=="floor" else 2 if wall.role=="ceiling" else 4 if wall.role=="gravity_wall" else 3 if wall.role in ["slot","final_gate","phase_gate","projection_gate"] else 0
 			render_solid(i,wall.low,wall.high,color,w,b,true,kind); i+=1
 		# Wayfinding and mechanical decoration are 4D geometry too.
 		var decor:Array=[
@@ -165,18 +206,19 @@ func sync(w:RefCounted)->void:
 			decor=w.display.decor.duplicate()
 			# Pip is a 4D survey instrument at the current teaching landmark.
 			# Blue body, paired copper sights, teal lens: adapted from the original model.
-			var pip:Vector4=w.display.pip_positions[w.cell]
-			decor.append([pip-Vector4(0.25,0.16,0.1,0.25),pip+Vector4(0.25,0.16,0.1,0.25),Color("466e82")])
-			for side in [-1,1]:
-				var center:Vector4=pip+Vector4(side*0.16,0,0,0)
-				for height in [-1,1]:
-					var sight:=center+Vector4(0,0,height*0.14,0)
-					decor.append([sight-Vector4(0.025,0.2,0.025,0.3),sight+Vector4(0.025,0.2,0.025,0.3),Color("d7aa65")])
-				for edge in [-1,1]:
-					var sight:=center+Vector4(0,edge*0.2,0,0)
-					decor.append([sight-Vector4(0.025,0.025,0.14,0.3),sight+Vector4(0.025,0.025,0.14,0.3),Color("d7aa65")])
-			var lens:=pip+Vector4(0,0,0.16,0)
-			decor.append([lens-Vector4(0.1,0.1,0.03,0.15),lens+Vector4(0.1,0.1,0.03,0.15),Color("66dbc5")])
+			if w.experience_id=="pip":
+				var pip:Vector4=w.display.pip_positions[w.cell]
+				decor.append([pip-Vector4(0.25,0.16,0.1,0.25),pip+Vector4(0.25,0.16,0.1,0.25),Color("466e82")])
+				for side in [-1,1]:
+					var center:Vector4=pip+Vector4(side*0.16,0,0,0)
+					for height in [-1,1]:
+						var sight:=center+Vector4(0,0,height*0.14,0)
+						decor.append([sight-Vector4(0.025,0.2,0.025,0.3),sight+Vector4(0.025,0.2,0.025,0.3),Color("d7aa65")])
+					for edge in [-1,1]:
+						var sight:=center+Vector4(0,edge*0.2,0,0)
+						decor.append([sight-Vector4(0.025,0.025,0.14,0.3),sight+Vector4(0.025,0.025,0.14,0.3),Color("d7aa65")])
+				var lens:=pip+Vector4(0,0,0.16,0)
+				decor.append([lens-Vector4(0.1,0.1,0.03,0.15),lens+Vector4(0.1,0.1,0.03,0.15),Color("66dbc5")])
 		for n in range(decor.size()):
 			var item=decor[n]
 			var kind:int=5 if w.experience_id=="pip" and n==6 else 4 if n==6 else 5 if n<6 else 3
@@ -191,18 +233,33 @@ func sync(w:RefCounted)->void:
 				var p:=Vector4(gate.x-0.24,gate.y+side*1.8,2.1,gate.w)
 				render_solid(i,p-Vector4(0.035,0.035,2.1,1.8),p+Vector4(0.035,0.035,2.1,1.8),Color("66dbc5"),w,b,true,5); i+=1
 		for j in range(w.contact_probes().size()):
-			if w.experience_id=="pip": continue
+			if w.experience_id in ["pip","projected_relay"]: continue
 			var p:Vector4=w.cradle_position+Vector4(0,0,0,float(w.contact_probes()[j]))
 			render_solid(i,p-Vector4.ONE*0.13,p+Vector4.ONE*0.13,Color("64efaa") if w.lamps[j] else Color("f5795e"),w,b,true,5); i+=1
 		for j in range(i,surfaces.size()): surfaces[j].visible=false
 	var pose:=Transform.new(); pose.position=w.box.position; pose.scale=Vector4.ONE*w.box.scale; pose.angles[2]=w.angle
-	var points:=Slice.intersect(pose.transform_vertices(shape.vertices),shape.edges,b.normal,b.normal.dot(w.player),b.rows,w.player)
+	var source_vertices:=pose.transform_vertices(shape.vertices)
+	var points:=Slice.intersect(source_vertices,shape.edges,b.normal,b.normal.dot(w.player),b.rows,w.player)
+	var object_coordinates:=PackedVector4Array()
+	if w.experience_id=="projected_relay":
+		var source_data:=Slice.intersect_with_material(source_vertices,shape.edges,b.normal,b.normal.dot(w.player),b.rows,w.player)
+		points=source_data.points
+		var a:=deg_to_rad(w.angle); var c:=cos(a); var s:=sin(a)
+		for point in source_data.coordinates:
+			var relative:Vector4=(point-w.box.position)/w.box.scale
+			var local:=Vector4(relative.x*c+relative.w*s,relative.y,relative.z,-relative.x*s+relative.w*c)
+			object_coordinates.append(Vector4(local.x,local.z,local.y,local.w))
 	cargo.visible=not points.is_empty()
 	if cargo.visible:
-		cargo.render({"visible":true,"color":Color("e5ad68"),"show_edges":true},points)
-		conductor_material.set_shader_parameter("center",FrameTween.project(w.box.position-w.player,b.rows))
-		conductor_material.set_shader_parameter("size_factor",w.box.scale)
-		cargo.surface.material_override=conductor_material
+		cargo.render({"visible":true,"color":Color("e5ad68"),"show_edges":true},points,object_coordinates)
+		if w.experience_id=="projected_relay":
+			axis_object_material.set_shader_parameter("axis_mix",axis_visibility(b.rows))
+			cargo.surface.material_override=axis_object_material
+		else:
+			conductor_material.set_shader_parameter("center",FrameTween.project(w.box.position-w.player,b.rows))
+			conductor_material.set_shader_parameter("size_factor",w.box.scale)
+			conductor_material.set_shader_parameter("oxidized",0.0)
+			cargo.surface.material_override=conductor_material
 	destination_ghost.visible=w.transitioning and w.grip.held!=null and w.pending.get("hold",0)!=0
 	if destination_ghost.visible:
 		var target_vertices:=PackedVector3Array()
@@ -237,30 +294,34 @@ func sync(w:RefCounted)->void:
 	update_sizing_gauge(w,b)
 	update_power_circuit(w,b)
 	update_courier(w,b)
+	update_projected_trace(w,b)
+	update_routes(w,b)
 	last_cost_usec=Time.get_ticks_usec()-started
 
 func update_courier(w:RefCounted,b:Dictionary)->void:
-	var active:bool=w.experience_id=="pip" and w.courier_started and not w.transitioning
+	var active:bool=w.experience_id in ["pip","projected_relay"] and w.courier_started and not w.transitioning
 	courier_slice.visible=false
 	courier_sign.visible=false
 	courier_sign_board.visible=false
 	courier_word_mesh.visible=active and courier_word_source!=null and courier_word_source.loaded
 	if courier_word_mesh.visible: update_courier_word(w,b)
 	courier_path.visible=active and preview_enabled and preview_target_mode>=0
-	courier_projection.visible=courier_path.visible
+	courier_projection.visible=courier_path.visible and (w.experience_id=="pip" or w.courier_final)
 	for pad in courier_preview_pads: pad.visible=false
 	for tag in courier_pad_labels: tag.visible=false
 	if not courier_path.visible: return
 	var rows:Array[Vector4]=_preview_basis(w).rows
 	var target:Vector4=w.cube_receiver_position()
 	var marker:=PackedVector3Array()
-	for vertex in shape.vertices:
-		marker.append(FrameTween.project(target+vertex*Vector4.ONE*w.box.scale-w.player,rows))
-	courier_projection.render({"visible":true,"color":Color("a7ffbb") if w.pulse_ready() else Color("84f4d4"),"show_edges":true,"opacity":0.30},marker)
+	if courier_projection.visible:
+		for vertex in shape.vertices:
+			marker.append(FrameTween.project(target+vertex*Vector4.ONE*w.box.scale-w.player,rows))
+		courier_projection.render({"visible":true,"color":Color("a7ffbb") if w.pulse_ready() else Color("84f4d4"),"show_edges":true,"opacity":0.30},marker)
 	var path:=PackedVector3Array()
+	var period:float=w.PERIOD if w.experience_id=="projected_relay" else w.COURIER_PERIOD
 	for i in range(40):
-		var a:Vector4=w.courier_position_at(float(i)*w.COURIER_PERIOD/40.0)
-		var z:Vector4=w.courier_position_at(float(i+1)*w.COURIER_PERIOD/40.0)
+		var a:Vector4=w.courier_position_at(float(i)*period/40.0)
+		var z:Vector4=w.courier_position_at(float(i+1)*period/40.0)
 		path.append(FrameTween.project(a-w.player,rows))
 		path.append(FrameTween.project(z-w.player,rows))
 	_update_line_mesh(courier_path,path)
@@ -272,7 +333,8 @@ func update_courier_word(w:RefCounted,b:Dictionary)->void:
 	var center:=Vector2.ZERO
 	for point in projected: center+=point
 	center/=projected.size()
-	var anchor:=FrameTween.project(Vector4(16.7,0,3.0,10.1)-w.player,b.rows)
+	var word_anchor:=Vector4(48 if w.courier_final else 39,0,3.0,3) if w.experience_id=="projected_relay" else Vector4(16.7,0,3.0,10.1)
+	var anchor:=FrameTween.project(word_anchor-w.player,b.rows)
 	var horizontal:Vector3=camera.global_basis.x
 	var vertical:Vector3=camera.global_basis.y
 	var segments:=PackedVector3Array()
@@ -283,6 +345,114 @@ func update_courier_word(w:RefCounted,b:Dictionary)->void:
 		segments.append(anchor+horizontal*a.x-vertical*a.y)
 		segments.append(anchor+horizontal*z.x-vertical*z.y)
 	_update_line_mesh(courier_word_mesh,segments)
+
+func update_projected_trace(w:RefCounted,b:Dictionary)->void:
+	circuit_trace.visible=w.experience_id=="projected_relay" and w.courier_final and not w.transitioning
+	circuit_sockets.visible=circuit_trace.visible
+	if not circuit_trace.visible: return
+	var pair:Array[Vector4]=w.trace_endpoints()
+	var basis:Dictionary=_preview_basis(w) if preview_enabled and preview_target_mode>=0 else b
+	var target_center:Vector4=w.cube_receiver_position() if w.courier_started else w.cradle_position
+	var offset:Vector4=target_center-Vector4(27,0,1,3)
+	var socket_lines:=PackedVector3Array()
+	for target in [w.TARGET_LEFT+offset,w.TARGET_RIGHT+offset]:
+		socket_lines.append(FrameTween.project(target+Vector4(0,0,-0.12,0)-w.player,basis.rows))
+		socket_lines.append(FrameTween.project(target+Vector4(0,0,0.12,0)-w.player,basis.rows))
+		socket_lines.append(FrameTween.project(target+Vector4(-0.12,0,0,0)-w.player,basis.rows))
+		socket_lines.append(FrameTween.project(target+Vector4(0.12,0,0,0)-w.player,basis.rows))
+	_update_line_mesh(circuit_sockets,socket_lines)
+	var show:bool=preview_enabled or (absf(b.normal.dot(pair[0]-w.player))<0.35 and absf(b.normal.dot(pair[1]-w.player))<0.35)
+	if not show:
+		_update_line_mesh(circuit_trace,PackedVector3Array())
+		return
+	var line:=PackedVector3Array([FrameTween.project(pair[0]-w.player,basis.rows),FrameTween.project(pair[1]-w.player,basis.rows)])
+	_update_line_mesh(circuit_trace,line)
+
+func update_routes(w:RefCounted,b:Dictionary)->void:
+	var active:bool=w.experience_id=="projected_relay" and w.player.x<32 and not w.transitioning
+	var q:bool=preview_enabled and preview_target_mode==1
+	var basis:Dictionary=_preview_basis(w) if q else b
+	for index in range(3):
+		route_copper[index].visible=active
+		route_oxide[index].visible=active and q
+		route_labels[index].visible=active
+		route_targets[index].visible=active
+		route_pulses[index].visible=active and q and not w.projection_latched
+		route_outputs[index].visible=active
+		if not active: continue
+		var route_color:=Color("9bffc8") if w.projection_latched and index==w.selected_route else Color("fa7057") if index==w.selected_route else Color("ffca75")
+		(route_copper[index].material_override as StandardMaterial3D).albedo_color=route_color
+		(route_copper[index].material_override as StandardMaterial3D).emission=route_color
+		route_labels[index].modulate=route_color
+		(route_targets[index].material_override as StandardMaterial3D).albedo_color=route_color
+		(route_targets[index].material_override as StandardMaterial3D).emission=route_color
+		var points:=PackedVector3Array()
+		var segments:Array[Dictionary]=RelayRoutes.segments(index)
+		for segment in segments:
+			points.append(FrameTween.project(segment.a-w.player,basis.rows))
+			points.append(FrameTween.project(segment.b-w.player,basis.rows))
+		_update_line_mesh(route_copper[index],points)
+		var gap:=PackedVector3Array()
+		if index!=RelayRoutes.CORRECT:
+			# Short red ends emphasize that the path stops; a line across the gap
+			# would wrongly suggest a connection.
+			gap.append(FrameTween.project(segments[0].b+Vector4(-0.16,0,0,0)-w.player,basis.rows))
+			gap.append(FrameTween.project(segments[0].b-w.player,basis.rows))
+			gap.append(FrameTween.project(segments[1].a-w.player,basis.rows))
+			gap.append(FrameTween.project(segments[1].a+Vector4(0.16,0,0,0)-w.player,basis.rows))
+		_update_line_mesh(route_oxide[index],gap)
+		var anchor:Vector4=RelayRoutes.anchor(index)
+		route_targets[index].position=FrameTween.project(anchor-w.player,basis.rows)
+		route_labels[index].position=FrameTween.project(anchor+Vector4(-0.45,0,0.37,0)-w.player,basis.rows)
+		var end:Vector4=segments[-1].b
+		route_outputs[index].position=FrameTween.project(end-w.player,basis.rows)
+		var phase:float=fposmod(w.elapsed+float(index)*0.65,3.0)/3.0
+		var live:bool=index==RelayRoutes.CORRECT
+		var output_color:=Color("a7ffd0") if w.projection_latched and index==w.selected_route or q and live and phase>0.82 else Color("ac5b45") if q and not live and phase>0.55 else Color("6b7380")
+		(route_outputs[index].material_override as StandardMaterial3D).albedo_color=output_color
+		(route_outputs[index].material_override as StandardMaterial3D).emission=output_color
+		if q and not w.projection_latched:
+			var pulse_position:Vector4
+			if live:
+				var span:float=phase*float(segments.size())
+				var segment_index:int=mini(int(span),segments.size()-1)
+				pulse_position=segments[segment_index].a.lerp(segments[segment_index].b,span-float(segment_index))
+			else:
+				pulse_position=segments[0].a.lerp(segments[0].b,minf(phase*1.8,1.0))
+			route_pulses[index].position=FrameTween.project(pulse_position-w.player,basis.rows)
+			var pulse_color:=Color("a7ffd0") if live else Color("ff6f56") if phase>0.55 else Color("ffdb8c")
+			(route_pulses[index].material_override as StandardMaterial3D).albedo_color=pulse_color
+			(route_pulses[index].material_override as StandardMaterial3D).emission=pulse_color
+
+func route_hit(w:RefCounted)->int:
+	if not preview_enabled or preview_target_mode!=1 or w.projection_latched: return -1
+	var rows:Array[Vector4]=_preview_basis(w).rows
+	var direction:Vector3=forward().normalized()
+	var best:float=0.22
+	var chosen:=-1
+	for index in range(3):
+		var anchor:Vector4=RelayRoutes.anchor(index)
+		for aim_point in [anchor,anchor+Vector4(-0.45,0,0.37,0)]:
+			var center:Vector3=FrameTween.project(aim_point-w.player,rows)
+			var offset:Vector3=center-camera.position
+			var distance:float=offset.dot(direction)
+			if distance<0.5 or distance>12: continue
+			var angular_miss:float=(offset-direction*distance).length()/distance
+			if angular_miss<best: best=angular_miss; chosen=index
+	if chosen>=0: return chosen
+	best=0.10
+	for index in range(3):
+		for segment in RelayRoutes.segments(index):
+			var a:Vector3=FrameTween.project(segment.a-w.player,rows)
+			var b:Vector3=FrameTween.project(segment.b-w.player,rows)
+			for sample in range(7):
+				var point:Vector3=a.lerp(b,float(sample)/6.0)
+				var offset:Vector3=point-camera.position
+				var distance:float=offset.dot(direction)
+				if distance<0.5 or distance>10: continue
+				var miss:float=(offset-direction*distance).length()/distance
+				if miss<best: best=miss; chosen=index
+	return chosen
 
 func phase_pulse_hit(w:RefCounted)->bool:
 	if not preview_enabled or preview_target_mode<0 or not w.courier_started: return false
@@ -303,20 +473,41 @@ func _create_preview_axes(nodes:Array[MeshInstance3D],labels:Array[Label3D],mate
 		var axis_label:=Label3D.new(); axis_label.billboard=BaseMaterial3D.BILLBOARD_ENABLED; axis_label.no_depth_test=true; axis_label.font_size=30; axis_label.pixel_size=0.0035; axis_label.outline_size=5; axis_label.modulate=color; add_child(axis_label); labels.append(axis_label)
 
 func update_frame_preview(w:RefCounted)->void:
-	var active:bool=preview_enabled and preview_target_mode>=0 and w.experience_id=="pip" and not w.transitioning
+	var active:bool=preview_enabled and preview_target_mode>=0 and w.experience_id in ["pip","projected_relay"] and not w.transitioning
 	if not active:
 		_hide_preview_layer(preview_surfaces,preview_axis_nodes,preview_axis_labels)
 		courier_preview_key.visible=false
+		first_room_box_link.visible=false; first_room_box_label.visible=false
 		return
 	var candidate_walls:Array[Dictionary]=w.nearby_walls(w.player,9.0)
+	if w.experience_id=="projected_relay" and not w.projection_latched:
+		candidate_walls.append_array(RelayRoutes.carriers())
 	var candidate:Dictionary=_preview_basis(w)
 	_render_preview_layer(w,candidate_walls,candidate,preview_progress,preview_surfaces,preview_axis_nodes,preview_axis_labels,preview_axis_materials,Color("55e8e0"))
 	# Show the entire physical cube, including parts outside the selected slice.
 	var key_pose:=Transform.new(); key_pose.position=w.box.position; key_pose.scale=Vector4.ONE*w.box.scale; key_pose.angles[2]=w.angle
 	var key_projection:=PackedVector3Array()
-	for vertex in key_pose.transform_vertices(shape.vertices): key_projection.append(FrameTween.project(vertex-w.player,candidate.rows))
+	var key_coordinates:=PackedVector4Array()
+	var transformed:=key_pose.transform_vertices(shape.vertices)
+	for index in range(transformed.size()):
+		key_projection.append(FrameTween.project(transformed[index]-w.player,candidate.rows))
+		key_coordinates.append(shape.vertices[index])
 	courier_preview_key.visible=true
-	courier_preview_key.render({"visible":true,"color":Color("ffe6a9"),"show_edges":true,"opacity":0.48},key_projection)
+	var first_room_box:bool=w.experience_id=="projected_relay" and not w.projection_latched and preview_target_mode==1
+	courier_preview_key.render({"visible":true,"color":Color("ffe6a9"),"show_edges":true,"opacity":0.27 if first_room_box else 0.48},key_projection,key_coordinates if w.experience_id=="projected_relay" else PackedVector4Array())
+	first_room_box_link.visible=first_room_box
+	first_room_box_label.visible=first_room_box
+	if first_room_box:
+		var source:Vector3=FrameTween.project(w.box.position-w.player,w.basis().rows)
+		var ghost:Vector3=FrameTween.project(w.box.position-w.player,candidate.rows)
+		_update_line_mesh(first_room_box_link,PackedVector3Array([source,ghost]))
+		first_room_box_label.position=ghost+Vector3(0,0.55,0)
+		first_room_box_label.text="BOX PROJECTION · Y offset %+.1f" % (w.box.position.y-w.player.y)
+	if w.experience_id=="projected_relay":
+		axis_preview_material.set_shader_parameter("axis_mix",axis_visibility(candidate.rows))
+		axis_preview_material.set_shader_parameter("opacity",0.22 if first_room_box else 0.58)
+		courier_preview_key.surface.material_override=axis_preview_material
+	else: courier_preview_key.surface.material_override=courier_preview_key.face_material
 
 func _preview_basis(w:RefCounted)->Dictionary:
 	var candidate:Dictionary=preview_tween.sample(smoothstep(0.0,1.0,preview_progress))
@@ -356,24 +547,32 @@ func _render_preview_layer(w:RefCounted,walls:Array[Dictionary],candidate:Dictio
 	if strength<=0.01:
 		_hide_preview_layer(surfaces,axis_nodes,axis_labels); return
 	var fade:=smoothstep(0.0,0.15,strength)
-	var opacity:=fade*0.34
+	var opacity:=fade*(0.12 if w.experience_id=="projected_relay" and not w.projection_latched else 0.34)
 	var doorway_focus:bool=w.experience_id=="pip" and w.cell==0 and preview_target_mode==1
 	var index:=0
 	for wall in walls:
 		if wall.role=="light_housing": continue
 		while surfaces.size()<=index:
 			var hull:=Hull.new(); add_child(hull); hull.face_material.no_depth_test=true; hull.edge_material.no_depth_test=true; surfaces.append(hull)
+			var material:=ShaderMaterial.new(); material.shader=AxisGhost; preview_surface_materials.append(material)
 		var vertices:Array[Vector4]=[]
 		var center:Vector4=(wall.low+wall.high)*0.5; var half:Vector4=(wall.high-wall.low)*0.5
 		for vertex in shape.vertices: vertices.append(center+vertex*half)
-		var points:=Slice.intersect(vertices,shape.edges,candidate.normal,candidate.normal.dot(w.player),candidate.rows,w.player)
+		var source_data:=Slice.intersect_with_material(vertices,shape.edges,candidate.normal,candidate.normal.dot(w.player),candidate.rows,w.player)
+		var points:PackedVector3Array=source_data.points
 		var ghost=surfaces[index]
 		ghost.visible=not points.is_empty()
 		if ghost.visible:
 			var is_doorway:bool=doorway_focus and wall.role=="bulkhead" and absf(center.x)<0.5
 			var ghost_color:=Color("9affd9") if is_doorway else tint
 			var ghost_opacity:=fade*0.60 if is_doorway else fade*0.09 if doorway_focus else opacity
-			ghost.render({"visible":true,"color":ghost_color,"show_edges":true,"opacity":ghost_opacity},points)
+			ghost.render({"visible":true,"color":ghost_color,"show_edges":true,"opacity":ghost_opacity},points,source_data.coordinates if w.experience_id=="projected_relay" else PackedVector4Array())
+			if w.experience_id=="projected_relay":
+				var mat:ShaderMaterial=preview_surface_materials[index]
+				mat.set_shader_parameter("axis_mix",axis_visibility(candidate.rows))
+				mat.set_shader_parameter("opacity",ghost_opacity*0.95)
+				ghost.surface.material_override=mat
+			else: ghost.surface.material_override=ghost.face_material
 		index+=1
 	for i in range(index,surfaces.size()): surfaces[i].visible=false
 	var turn_vector:Vector4=candidate.turn_direction
@@ -511,13 +710,20 @@ func update_sizing_gauge(w:RefCounted,b:Dictionary)->void:
 		gauge_key.surface.visible=false
 
 func update_power_circuit(w:RefCounted,b:Dictionary)->void:
-	var powered:bool=w.experience_id=="pip" and w.circuit_on
+	var powered:bool=w.experience_id in ["pip","projected_relay"] and w.circuit_on
 	if powered and not power_was_on: power_started_msec=Time.get_ticks_msec()
 	power_was_on=powered
 	power_trail.visible=powered and w.frame.mode==1 and not w.transitioning
 	power_pulse.visible=power_trail.visible
 	if not power_trail.visible: return
 	var elapsed:float=float(Time.get_ticks_msec()-power_started_msec)*0.001
+	if w.experience_id=="projected_relay":
+		var start:=FrameTween.project(Vector4(46,0,0.12,3)-w.player,b.rows)
+		var finish:=FrameTween.project(Vector4(53,0,0.12,3)-w.player,b.rows)
+		_update_line_mesh(power_trail,PackedVector3Array([start,finish]))
+		var head:float=46+fmod(elapsed*4.0,7.0)
+		_update_line_mesh(power_pulse,PackedVector3Array([FrameTween.project(Vector4(head,0,0.14,3)-w.player,b.rows),FrameTween.project(Vector4(minf(head+0.7,53),0,0.14,3)-w.player,b.rows)]))
+		return
 	var end_w:float=10.1+3.5*smoothstep(0.0,1.2,elapsed)
 	var cradle_x:float=w.cradle_position.x
 	var origin:=Vector4(w.box.position.x if w.experience_id=="pip" else cradle_x,0,0.10,w.box.position.w if w.experience_id=="pip" else 10.1)
@@ -544,7 +750,7 @@ func _update_line_mesh(instance:MeshInstance3D,vertices:PackedVector3Array)->voi
 	mesh.surface_end()
 
 func update_contact_hints(w:RefCounted,b:Dictionary)->void:
-	var enabled:bool=contact_hints and w.cell==3 and not w.transitioning and w.player.distance_to(w.cradle_position)<9
+	var enabled:bool=contact_hints and w.experience_id!="projected_relay" and w.cell==3 and not w.transitioning and w.player.distance_to(w.cradle_position)<9
 	contact_leaders.visible=enabled
 	for i in range(2): contact_labels[i].visible=enabled and i<w.contact_probes().size(); contact_dots[i].visible=enabled and i<w.contact_probes().size()
 	if not enabled: return

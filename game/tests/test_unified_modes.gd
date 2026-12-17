@@ -41,6 +41,6 @@ func run()->void:
 	DirAccess.remove_absolute(path)
 	game.queue_free(); await process_frame
 	change_scene_to_file("res://game/main.tscn"); await scene_changed
-	check(current_scene.find_children("*","Button",true,false).size()==9,"Final menu has three routes with separate continue actions, presenter, lab and quit")
+	check(current_scene.find_children("*","Button",true,false).size()==6,"Final menu has tutorial and projected relay with separate continue actions, lab and quit")
 	print("Unified modes / saves: ",checks," checks / ",failures," failures")
 	quit(1 if failures else 0)

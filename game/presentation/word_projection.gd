@@ -1,21 +1,44 @@
 extends Control
-## The laboratory's HI → 4D wire shape, projected from 4D geometry.
+## Two legible letterforms are the endpoints of one honest 4D wire projection.
 var vertices:Array[Vector4]=[]
 var edges:Array[Vector2i]=[]
 var phase:=0.0
 var loaded:=false
 func _ready()->void:
 	mouse_filter=Control.MOUSE_FILTER_IGNORE
-	var source:=FileAccess.get_file_as_string("res://data/custom_shapes/hi_4d.json")
-	# The lab asset contains a few trailing commas; normalize those before parsing.
-	var comma:=RegEx.new(); comma.compile(",\\s*([\\]\\}])")
-	source=comma.sub(source,"$1",true)
-	var data=JSON.parse_string(source)
-	if not data is Dictionary: return
-	for point in data.vertices:
-		if point.size()<3: return
-		vertices.append(Vector4(point[0],point[1],point[2],point[3] if point.size()>3 else 0.0))
-	for edge in data.edges: edges.append(Vector2i(edge[0],edge[1]))
+	# At zero angle the XY coordinates spell HI. At 90° the negative ZW
+	# coordinates spell 4D. Pairing strokes makes every intermediate image an
+	# actual projection of the same fixed 4D vertices.
+	var source:Array=[
+		[Vector2(-2.1,-1),Vector2(-2.1,0)],
+		[Vector2(-2.1,0),Vector2(-2.1,1)],
+		[Vector2(-2.1,0),Vector2(-0.9,0)],
+		[Vector2(-0.9,-1),Vector2(-0.9,0)],
+		[Vector2(-0.9,0),Vector2(-0.9,1)],
+		[Vector2(0.55,-1),Vector2(2.1,-1)],
+		[Vector2(1.32,-1),Vector2(1.32,0)],
+		[Vector2(1.32,0),Vector2(1.32,1)],
+		[Vector2(0.55,1),Vector2(1.32,1)],
+		[Vector2(1.32,1),Vector2(2.1,1)],
+		[Vector2(1.32,-1),Vector2(1.32,1)]]
+	var target:Array=[
+		[Vector2(-1.05,-1),Vector2(-2.15,0.2)],
+		[Vector2(-2.15,0.2),Vector2(-1.35,0.2)],
+		[Vector2(-1.35,0.2),Vector2(-0.55,0.2)],
+		[Vector2(-0.55,-1),Vector2(-0.55,0)],
+		[Vector2(-0.55,0),Vector2(-0.55,1)],
+		[Vector2(0.55,-1),Vector2(1.65,-1)],
+		[Vector2(1.65,-1),Vector2(2.12,-0.55)],
+		[Vector2(2.12,-0.55),Vector2(2.12,0.55)],
+		[Vector2(2.12,0.55),Vector2(1.65,1)],
+		[Vector2(1.65,1),Vector2(0.55,1)],
+		[Vector2(0.55,-1),Vector2(0.55,1)]]
+	for i in range(source.size()):
+		for endpoint in range(2):
+			var start:Vector2=source[i][endpoint]
+			var finish:Vector2=target[i][endpoint]
+			vertices.append(Vector4(start.x,start.y,-finish.x,-finish.y))
+		edges.append(Vector2i(i*2,i*2+1))
 	loaded=true
 	queue_redraw()
 func set_phase(value:float)->void:

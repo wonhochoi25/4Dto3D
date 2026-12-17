@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode cull_disabled;
 uniform vec3 center;
 uniform float size_factor=1.0;
+uniform float oxidized=0.0;
 varying vec3 point;
 varying vec3 face;
 void vertex() { point=(VERTEX-center)/max(size_factor,0.001); face=abs(NORMAL); }
@@ -23,7 +24,7 @@ void fragment() {
  color=mix(color,vec3(0.025,0.065,0.075),inset);
  float diamond=1.0-smoothstep(0.085,0.11,abs(uv.x)+abs(uv.y));
  float bolt=1.0-smoothstep(0.025,0.04,length(abs(uv)-vec2(0.68)));
- ALBEDO=mix(color,vec3(0.65,0.49,0.28),bolt);
+ ALBEDO=mix(mix(color,vec3(0.65,0.49,0.28),bolt),vec3(0.10,0.17,0.18),oxidized);
  METALLIC=mix(0.68,0.25,inset);
  ROUGHNESS=0.31+brush*0.07;
  EMISSION=diamond*vec3(0.08,0.85,0.69)*1.5+ring*vec3(0.04,0.13,0.12);
