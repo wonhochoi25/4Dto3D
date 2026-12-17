@@ -18,7 +18,7 @@ func press(key:int)->void:
 	game._unhandled_input(event); game.update_ui()
 func run()->void:
 	var menu=load("res://game/main.tscn").instantiate(); root.add_child(menu); await process_frame
-	check(menu.find_children("*","Button",true,false).size()==9,"Three routes with independent continue buttons")
+	check(menu.find_children("*","Button",true,false).size()==6,"Tutorial and projected relay have independent continue buttons")
 	await capture("main-menu"); menu.queue_free(); await process_frame
 	for id in ["pip","missing_span"]:
 		Options.mode="guided"; Options.continue_saved=false

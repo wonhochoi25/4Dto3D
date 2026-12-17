@@ -2,7 +2,7 @@
 
 ## Run and modes
 
-Open `project.godot` with Godot 4.7 and press F5, or run `game/launch.command` on macOS. The common menu entry is `game/main.tscn`. Choose **The Folded Relay** or **Folded Relay · presentation mode** for the showcase. **Learn with Pip** and **Bonus · The Missing Span** are separate teammate levels; see [their route guide](TEAMMATE_LEVELS.md). Both showcase choices load `game/levels/relay/relay.tscn` with the same physics, world, key and success conditions.
+Open `project.godot` with Godot 4.7 and press F5, or run `game/launch.command` on macOS. The common menu entry is `game/main.tscn`. **The Folded Relay** now loads `game/levels/projected_relay/projected_relay.tscn`. Open Q to inspect the three routes and click the connected route's letter, enter XZW to lock the hidden W phase of the conductor, then follow it and click when the copper trace meets both receiver terminals. **Learn with Pip** and **Bonus · The Missing Span** are described in [their route guide](TEAMMATE_LEVELS.md). The original four-station showcase described below remains available as the standalone `game/levels/relay/relay.tscn` scene.
 
 Guided mode displays Pip's context-sensitive observations. H cycles from explanation to concrete actions and coordinates. It does not unlock actions, require inspection or authorize frame changes. Presentation mode starts with less guidance and exposes F1–F4 station snapshots. The pause-menu mode button changes assistance only; it preserves the current physical state. Pip can be independently enabled or muted in either mode.
 

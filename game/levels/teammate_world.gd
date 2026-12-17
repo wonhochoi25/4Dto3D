@@ -343,7 +343,7 @@ func goal()->String:
 func pip_text(depth:int)->String:
 	if transitioning: return "Your position stays fixed while your slice turns."
 	if tutorial:
-		if won: return "You solved the puzzle! Ready for The Missing Span?"
+		if won: return "You solved the puzzle! Ready for The Folded Relay?"
 		if cell==4: return pip_final_text(depth)
 		if circuit_on:
 			if frame.mode!=1: return "The cube went into hidden Y with the courier and powered the exit. Press 2 for XZW so you can walk out along W."

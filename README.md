@@ -1,16 +1,15 @@
-# Four dimensions, three journeys — guided by Pip
+# Four dimensions — guided by Pip
 
 A compact game demonstrating four-dimensional geometry through interactive 3D slices, continuous dimension-change animations, key resizing, folded passages, procedural materials, 4D fixtures and a geometric contact mechanism.
 
 Open `project.godot` in **Godot 4.7** and press **F5**, or run `game/launch.command` on macOS.
 
 - **Learn with Pip:** A tutorial, adapted to shared controls and grounded movement.
-- **The Folded Relay:** our four-station showcase with contextual Pip guidance.
-- **Bonus: The Missing Span:** A compact two-contact conductor puzzle.
-- **Presentation mode:** the same world and rules, with station presets and technical controls.
+- **The Folded Relay:** the projected showcase, with three material routes, a hidden W phase and moving conductor alignment.
+- **Bonus: The Missing Span:** A compact two-contact conductor puzzle available after the tutorial.
 - **Technical lab:** the team's separate procedural, projection and physics workspace.
 
-All three levels use the same player, interaction, collision and animation code, with separate saves. Both Folded Relay modes share one route and save format. Mode switching preserves puzzle state. Dimension changes animate through real intermediate slices, with simulation paused before an atomic, collision-checked endpoint commit.
+The levels share player, collision and animation code, with separate saves. Mode switching preserves puzzle state. Dimension changes animate through real intermediate slices, with simulation paused before an atomic, collision-checked endpoint commit.
 
 | Control | Action |
 | --- | --- |

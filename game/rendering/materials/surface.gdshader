@@ -3,6 +3,8 @@ render_mode cull_disabled;
 uniform vec4 tint : source_color = vec4(0.2, 0.32, 0.4, 1.0);
 uniform float surface_kind = 0.0; // wall, floor, ceiling, equipment, brass, illuminated trim
 uniform float blend_amount : hint_range(0.0,1.0) = 1.0;
+uniform float axis_theme = 0.0;
+uniform vec4 axis_mix = vec4(1.0,1.0,1.0,0.0);
 varying vec4 source_point;
 void vertex() { source_point=CUSTOM0; }
 float hash21(vec2 p) { return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
@@ -67,6 +69,24 @@ void fragment() {
  float patches=noise3(patina_point*1.15)*0.7+noise3(patina_point*3.1)*0.3;
  float rust=smoothstep(0.43,0.68,patches)*(1.0-blend_amount);
  base=mix(base,vec3(0.25,0.105,0.045)*(0.75+patches*0.5),rust*0.85);
+ if (axis_theme>0.5) {
+   // The four motifs use fixed source coordinates. Their weights vary with the
+   // visible 3D frame, so W's dark fog grows in during an actual 4D turn.
+   float x_groove=0.5+0.5*sin(p.x*13.0+p.w*1.3);
+   float y_weave=(0.5+0.5*sin(p.z*12.0))*(0.5+0.5*sin(p.x*11.0));
+   float z_strata=0.5+0.5*sin(p.y*10.0+sin(p.x*1.8)*1.2);
+   float w_fog=noise3(vec3(p.w*1.8+p.x*0.17,p.z*0.62,p.y*0.62));
+   vec3 x_color=mix(vec3(0.19,0.08,0.04),vec3(0.89,0.51,0.19),x_groove);
+   vec3 y_color=mix(vec3(0.04,0.21,0.20),vec3(0.31,0.86,0.70),y_weave);
+   vec3 z_color=mix(vec3(0.09,0.16,0.34),vec3(0.47,0.66,0.91),z_strata);
+   vec3 w_color=mix(vec3(0.012,0.015,0.029),vec3(0.25,0.18,0.38),smoothstep(0.32,0.73,w_fog));
+   vec4 weights=max(axis_mix,vec4(0.0));
+   float total=max(dot(weights,vec4(1.0)),0.001);
+   vec3 theme=(x_color*weights.x+y_color*weights.y+z_color*weights.z+w_color*weights.w)/total;
+   theme=mix(theme,w_color,0.34*clamp(weights.w,0.0,1.0));
+   base=mix(base,theme,0.84);
+   metallic=mix(metallic,0.32,0.55);
+ }
  ALBEDO=base;
  METALLIC=mix(metallic,0.08,rust);
  ROUGHNESS=mix(roughness,0.9,rust);

@@ -1,6 +1,6 @@
 # Tutorial and bonus levels in the unified project
 
-The main menu now keeps three distinct experiences: **Learn with Pip**, **The Folded Relay**, and **Bonus · The Missing Span**. Folded Relay remains the presentation showcase; the technical lab is a fourth, separate menu destination. No old proof-of-concept campaign has been reintroduced.
+The main menu features **Learn with Pip** and the new projected **The Folded Relay** showcase. The tutorial completion panel also offers **Bonus · The Missing Span**, lesson review, and replay. The technical lab remains a separate menu destination.
 
 ## Source and adaptations
 
@@ -23,7 +23,7 @@ Learn with Pip additionally has previous/next teaching-card buttons (or comma/pe
 3. The key is near X5 / Y−2.5 / W6. Aim and T to carry. At the sizing-board marker, put it down and pick it up again. Try 2 and 1 while holding it and observe that its scale stays fixed. T down, aim + G, and approach the board to shrink. Watch the width bars. Move away until the cube grows, then approach again to shrink to about 0.6. G commits; aim + T carries it.
 4. Back away toward the cyan floor marker, bring the cube toward the copper line at Y0, then carry through the slot at X8. Pip's rotation workshop opens here. Rotate a square, compare the true slice with the projection of the whole tesseract, and use the XW plane diagram to see why the slice changes. Add another rotation and compare it with XW alone using the displayed application order. Turn a mounted conductor to reach a visible contact. Continue to the transfer marker at X10.5, then press 2 and follow the cyan trail to the start plate at W≈10.1.
 5. Look toward the gold pads and press Enter when ready. The map labels X and hidden Y and shows the courier's actual body leaving the Y0 slice. The first trip pauses outside the slice until Q reveals the full route and hidden receiver. Watch the courier move along X at Y3.1 and return to Y0 at Pad B. It waits there on its first trip while the player remains on the start plate. Close Q and approach Pad B, aim slightly down, and release the small cube with T. The courier lifts it and carries it to hidden Y. Follow the green rail past W13.3 into the final challenge.
-6. Shrink the fresh cube against the cyan board beside the W slot, carry it through the narrow opening, then reach the transfer marker at W19. Press 1 and deliver the cube to the gold receiver at X13.2 / Y2.5 / W19 using T. Pip diagnoses an incorrect release and offers recovery if needed. On success, the completion panel provides **Continue to The Missing Span**, a lesson review and replay.
+6. Shrink the fresh cube against the cyan board beside the W slot, carry it through the narrow opening, then reach the transfer marker at W19. Press 1 and deliver the cube to the gold receiver at X13.2 / Y2.5 / W19 using T. Pip diagnoses an incorrect release and offers recovery if needed. On success, the completion panel offers **Continue to The Folded Relay**, **Bonus · The Missing Span**, lesson review and replay.
 
 ## The Missing Span route
 

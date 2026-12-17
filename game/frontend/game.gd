@@ -7,6 +7,8 @@ const Catalog=preload("res://game/levels/catalog.gd")
 const View=preload("res://game/rendering/relay_view.gd")
 const Specimen=preload("res://game/presentation/specimen.gd")
 const PipSliceExercise=preload("res://game/presentation/pip_slice_exercise.gd")
+const WordProjection=preload("res://game/presentation/word_projection.gd")
+const CircuitProjection=preload("res://game/presentation/circuit_projection.gd")
 const Sprint=preload("res://game/runtime/sprint.gd")
 var world
 var view:=View.new()
@@ -62,6 +64,8 @@ var pip_button:Button
 var menu_controls:Label
 var menu_feedback:Label
 var preview_label:Label
+var word_projection:Control
+var circuit_projection:Control
 var reviewed_card:=-1
 var guide_enabled:=true
 const PIP_UI_SCALE:=0.85
@@ -88,6 +92,15 @@ func _ready()->void:
 		preview_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 		preview_label.offset_left=-430; preview_label.offset_right=-24; preview_label.offset_top=66; preview_label.offset_bottom=144
 		preview_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+	word_projection=WordProjection.new(); root.add_child(word_projection); view.courier_word_source=word_projection
+	word_projection.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	word_projection.offset_left=-338; word_projection.offset_right=-24
+	word_projection.offset_top=110; word_projection.offset_bottom=250
+	circuit_projection=CircuitProjection.new(); root.add_child(circuit_projection)
+	circuit_projection.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	circuit_projection.offset_left=-390; circuit_projection.offset_right=-24
+	circuit_projection.offset_top=265; circuit_projection.offset_bottom=475
+	circuit_projection.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	status=label(root,"",17); status.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE); status.offset_left=24; status.offset_right=-24; status.offset_top=-132
 	cross=label(root,"+",24); cross.set_anchors_and_offsets_preset(Control.PRESET_CENTER); cross.offset_left=-7; cross.offset_top=-15
 	var bar:=HBoxContainer.new(); root.add_child(bar); bar.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT); bar.offset_left=-130 if experience=="pip" else -430; bar.offset_right=-24; bar.offset_top=20
@@ -143,9 +156,9 @@ func _ready()->void:
 	var scroll:=ScrollContainer.new(); menu.add_child(scroll); scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
 	var list:=VBoxContainer.new(); scroll.add_child(list); list.size_flags_horizontal=Control.SIZE_EXPAND_FILL; list.add_theme_constant_override("separation",10)
 	label(list,world.title+(" · PAUSED" if experience=="pip" else " · GUIDED BY PIP"),27)
-	label(list,"One copper key. One four-dimensional world. "+("Restore the relay." if experience=="relay" else "Deliver the conductor and open the exit."),17)
+	label(list,"Connect the copper path, then track the moving conductor across dimensions." if experience=="projected_relay" else "One copper key. One four-dimensional world. "+("Restore the relay." if experience=="relay" else "Deliver the conductor and open the exit."),17)
 	mode_button=button(list,"",switch_mode)
-	menu_controls=label(list,CONTROLS,15); menu_controls.hide()
+	menu_controls=label(list,"WASD / mouse · move / look    Q · full 4D echo\nFirst room: Q holds XZW steady; follow the pulses and click a glowing route letter\nElsewhere: mouse turns the ghost · Tab cycles axes · Enter enters selected axes\nLast room: aim + click when the moving copper trace reaches the receiver\n2 · XZW makes W walkable    H · more guidance\nF · inspect    C · material blend    V · specimen    M · math\nP / Esc · menu    B · recover    R · restart" if experience=="projected_relay" else CONTROLS,15); menu_controls.hide()
 	button(list,"Show / hide controls",func(): menu_controls.visible=not menu_controls.visible)
 	if experience=="pip":
 		label(list,"Pip's field notes · previous lessons",18)
@@ -169,7 +182,7 @@ func _ready()->void:
 	button(list,"Recover current station (B)",func(): recover_station(); resume())
 	button(list,"Restart route (R)",restart)
 	button(list,"Technical lab",func(): leave_for("res://scenes/app.tscn"))
-	if experience=="pip": next_level_button=button(list,"Continue to The Missing Span",func(): leave_for(Catalog.SCENES.missing_span))
+	if experience=="pip": next_level_button=button(list,"Continue to The Folded Relay",func(): leave_for(Catalog.SCENES.projected_relay))
 	button(list,"Main menu",func(): leave_for("res://game/main.tscn"))
 	label(list,"Built together: teammate Pip / Missing Span mechanics + Folded Relay runtime.\n4D transforms, slicing, materials and inspection share one rule set.",14)
 	pip_panel=PanelContainer.new(); root.add_child(pip_panel); pip_panel.position=Vector2(24,140); pip_panel.size.x=740; pip_panel.add_theme_stylebox_override("panel",panel_style()); pip_panel.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -206,7 +219,8 @@ func _ready()->void:
 		label(complete_content,"YOU'VE COMPLETED LEARN WITH PIP",24)
 		var recap:=label(complete_content,"You can now move through hidden directions, choose a slice, carry and resize a tesseract, rotate it to reach contacts, and track objects using the Echo.",19)
 		recap.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; recap.custom_minimum_size.x=630
-		button(complete_content,"Continue to The Missing Span",func(): leave_for(Catalog.SCENES.missing_span))
+		button(complete_content,"Continue to The Folded Relay",func(): leave_for(Catalog.SCENES.projected_relay))
+		button(complete_content,"Bonus · The Missing Span",func(): leave_for(Catalog.SCENES.missing_span))
 		button(complete_content,"Review lessons",toggle_menu)
 		button(complete_content,"Replay tutorial",restart)
 		pip_complete.hide()
@@ -424,10 +438,16 @@ func update_ui()->void:
 		world.pip_examined_echo(view.preview_target_mode)
 	update_pip_feedback()
 	var in_exhibit:=exhibit_visible()
-	view.contact_hints=experience!="pip" and not clean and not paused and not in_exhibit
-	preview_label.visible=experience=="pip" and view.preview_enabled and not paused and not in_exhibit
-	if preview_label.visible:
+	view.contact_hints=experience in ["relay","missing_span"] and not clean and not paused and not in_exhibit
+	preview_label.visible=experience in ["pip","projected_relay"] and view.preview_enabled and not paused and not in_exhibit
+	word_projection.visible=experience=="projected_relay" and world.courier_started and not paused and not in_exhibit and not clean
+	if word_projection.visible: word_projection.set_phase(world.courier_phase())
+	circuit_projection.visible=experience=="projected_relay" and world.courier_final and not paused and not in_exhibit and not clean
+	if circuit_projection.visible: circuit_projection.world=world; circuit_projection.queue_redraw()
+	if preview_label.visible and experience=="pip":
 		preview_label.text="4D ECHO · %s → %s · %.0f%% preview\nMouse left: toward target · right: toward live\nTab · axes   Enter · enter selected axes   Q · close" % [world.Frame.MODES[world.frame.mode].name,view.preview_direction_name(world),view.preview_progress*100.0]
+	elif preview_label.visible:
+		preview_label.text="4D ECHO · XZW\nFollow the pulses through W. Aim at a glowing letter and click.\nTab · other axes   Q · close" if not world.projection_latched and view.preview_target_mode==1 else "4D ECHO · %s\nMouse · turn ghost   Tab · choose axes\nEnter · enter selected axes   Q · close%s" % [view.preview_direction_name(world),"   Left click · lock W" if world.courier_started and not world.w_locked else "   Left click · phase pulse" if world.courier_started else "   Left click · choose continuous route" if not world.projection_latched else ""]
 	ruler.world=world; ruler.visible=view.survey and not paused and not in_exhibit and not clean; ruler.queue_redraw()
 	mode_button.text="Mode: %s · switch to %s" % ["Presentation" if presentation_mode else "Guided play","Guided play" if presentation_mode else "Presentation"]
 	pip_button.text="Pip commentary: "+("On" if guide_enabled else "Off")
@@ -450,13 +470,13 @@ func update_ui()->void:
 		pip_archive_label.text=world.lesson_cards()[reviewed_card if reviewed_card>=0 else world.current_lesson()]
 	else:
 		pip_label.text="PIP / "+Pip.text(world,help_depth)+"\n\nH · more help (%d / 4)" % (help_depth+1)
-	pip_toast_panel.visible=experience=="pip" and guide_enabled and not paused and not in_exhibit and Time.get_ticks_msec()<pip_toast_until
+	pip_toast_panel.visible=experience in ["pip","projected_relay"] and guide_enabled and not paused and not in_exhibit and Time.get_ticks_msec()<pip_toast_until
 	if pip_toast_panel.visible: pip_toast_label.text=pip_toast_text
 	menu.visible=paused and not intro_active and not in_exhibit
 	if experience=="pip": intro_panel.visible=paused and intro_active and not in_exhibit
 	math_panel.visible=math_visible and not paused and not in_exhibit and not clean
-	crown_diagram.world=world; crown_diagram.visible=experience!="pip" and world.cell==3 and not paused and not in_exhibit and not clean; crown_diagram.queue_redraw()
-	header.visible=not clean and not paused and not in_exhibit; objective.visible=not clean and not paused and not in_exhibit and (experience!="pip" or not guide_enabled); status.visible=not clean and not paused and not in_exhibit; cross.visible=not view.survey and not paused and not in_exhibit
+	crown_diagram.world=world; crown_diagram.visible=experience in ["relay","missing_span"] and world.cell==3 and not paused and not in_exhibit and not clean; crown_diagram.queue_redraw()
+	header.visible=not clean and not paused and not in_exhibit; objective.visible=not clean and not paused and not in_exhibit and (experience not in ["pip","projected_relay"] or not guide_enabled); status.visible=not clean and not paused and not in_exhibit; cross.visible=not view.survey and not paused and not in_exhibit
 	var frame_name:String=world.Frame.MODES[world.frame.mode].name
 	if world.transitioning: frame_name="%s → %s · %.0f%%" % [world.Frame.MODES[world.from_mode].name,world.Frame.MODES[world.to_mode].name,world.transition_time*100]
 	header.text="%s · %02d / %s\n%s · X %.2f Y %.2f Z %.2f W %.2f%s" % [world.title,world.cell+1,world.level_titles[world.cell],frame_name,world.player.x,world.player.y,world.player.z,world.player.w," · PRESENTER PRESET" if world.preset_used else ""]
@@ -484,16 +504,24 @@ func update_ui()->void:
 		status.text="" if world.cell==0 or world.pip_frame_lesson() else "KEY SIZE %.2f · %s" % [world.box.scale,hold]
 	elif experience=="pip" and world.cell==0: status.text=world.message
 	if experience=="pip" and world.grip.held!=null: status.text+="\nHeld cube is shown translucent so you can see the room."
+	if experience=="projected_relay": status.text="COPPER CONDUCTOR · %s\n%s\nQ preview · Tab axes · click route / moving cube · H help" % ["MOVING THROUGH 4D" if world.courier_started and not world.circuit_on else "CIRCUIT LIVE" if world.circuit_on else "ON PEDESTAL",world.message]
 	var b:Dictionary=world.basis()
 	technical.text="LIVE 4D FRAME / M to hide\nVisible rows (X,Y,Z,W):\n%s\n%s\n%s\nHidden normal:\n%s\n\nn · (v − player) = 0\n4D linear rotation: 4×4\nAffine transform: 5×5\nLinear projection: 3×4\n\nSlice points: %d · triangles: %d\nCPU view update: %.2f ms\nFPS: %.0f\n\nTween: visual geometry only.\nSwept-box physics at endpoints.\nC: material blend %.2f" % [str(b.rows[0]),str(b.rows[1]),str(b.rows[2]),str(b.normal),view.slice_vertices,view.slice_triangles,view.last_cost_usec/1000.0,Engine.get_frames_per_second(),view.material_blend]
-	if world.cell==3:
+	if world.cell==3 and experience!="projected_relay":
 		technical.text="CONTACT GEOMETRY / XW\nInverse-rotate each probe into key space:\nx′ = W sin θ,  w′ = W cos θ\nInside if max(|x′|, |w′|) ≤ scale\n\nProbes: W offsets −1.2 / +1.2\nScale %.2f · angle %.1f°\nContact A: %s · B: %s\nRotation preserves physical size.\nPhysics: full 4D swept boxes." % [world.box.scale,world.angle,"ON" if world.lamps[0] else "off","ON" if world.lamps.size()>1 and world.lamps[1] else "off"]
 
-	if world.cell==3 and experience!="relay": technical.text="CONTACT GEOMETRY / XW\nActual W offsets: %s\nInverse-rotate probes into key space.\nInside if max(|x′|, |w′|) ≤ scale\nScale %.2f · angle %.1f°\nLit contacts: %s\nRotation preserves size." % [str(world.contact_probes()),world.box.scale,world.angle,str(world.lamps)]
+	if world.cell==3 and experience not in ["relay","projected_relay"]: technical.text="CONTACT GEOMETRY / XW\nActual W offsets: %s\nInverse-rotate probes into key space.\nInside if max(|x′|, |w′|) ≤ scale\nScale %.2f · angle %.1f°\nLit contacts: %s\nRotation preserves size." % [str(world.contact_probes()),world.box.scale,world.angle,str(world.lamps)]
 	if world.cell==3 and experience=="pip": technical.text="4D COURIER / XZW slice\nHidden Y coordinate: %.2f\nCourier loop: %.1f / %.1f s\nSolid: intersection with current Y slice\nQ: projection of full 4D cube, pads and courier\nCube on pad: %s\nNo frame switch is needed here." % [world.courier_position().y,world.courier_phase(),world.COURIER_PERIOD,"yes" if world.docked else "no"]
+	if experience=="projected_relay": technical.text="4D MATERIAL ROUTES\nRoute A continuous: %s\nRoute B continuous: %s\nRoute C continuous: %s\nSelected: %s\nFirst partition: %s\nMoving receiver: %s\nPatterns use source X/Y/Z/W coordinates." % [str(world.Routes.continuous(0)),str(world.Routes.continuous(1)),str(world.Routes.continuous(2)),str(world.selected_route),"OPEN" if world.projection_latched else "closed","LIVE" if world.pulse_ready() else "waiting"]
+
 
 func _physics_process(dt:float)->void:
 	if not paused and not exhibit_visible() and get_window().has_focus():
+		if experience=="projected_relay" and view.preview_enabled and view.preview_target_mode>=0:
+			view.advance_frame_preview(dt)
+			if experience=="projected_relay" and not world.projection_latched and view.preview_target_mode==1:
+				# Keep the W separation visible while the player reads the three routes.
+				view.preview_turn=1.0; view.preview_progress=1.0
 		if world.transitioning:
 			world.advance_transition(dt); jumping=false
 			if view.preview_enabled and not world.transitioning and view.preview_target_mode<0:
@@ -501,9 +529,10 @@ func _physics_process(dt:float)->void:
 		elif not view.survey:
 			var local:=Vector3(float(Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_A)),0,float(Input.is_physical_key_pressed(KEY_S))-float(Input.is_physical_key_pressed(KEY_W)))
 			if not Input.is_physical_key_pressed(KEY_W): sprint.release()
+			if experience=="projected_relay": world.echo_active=view.preview_enabled
 			world.step(view.movement(local),jumping,dt,view.forward(),sprint.active); jumping=false
 			var turn:=float(Input.is_physical_key_pressed(KEY_RIGHT))-float(Input.is_physical_key_pressed(KEY_LEFT))
-			if turn!=0: world.turn(turn*45*dt)
+			if turn!=0 and experience!="projected_relay": world.turn(turn*45*dt)
 			offer_pip_slice()
 			offer_pip_rotation()
 		view.material_blend=move_toward(view.material_blend,material_target,dt*0.8)
@@ -523,12 +552,14 @@ func _unhandled_input(event:InputEvent)->void:
 		if paused:
 			if k==KEY_ENTER: resume()
 			return
-		if k==KEY_Q and experience=="pip":
+		if k==KEY_Q and experience in ["pip","projected_relay"]:
 			if world.transitioning and not view.preview_enabled: return
 			if view.survey: toggle_survey()
 			view.preview_enabled=not view.preview_enabled
 			if view.preview_enabled:
-				view.begin_frame_preview(world,0 if world.cell==3 and world.frame.mode==1 else (world.frame.mode+1)%4)
+				view.begin_frame_preview(world,2 if experience=="projected_relay" and world.courier_started and not world.w_locked and world.frame.mode==1 else 0 if experience=="pip" and world.cell==3 and world.frame.mode==1 else 0 if experience=="projected_relay" and world.courier_started and world.frame.mode==1 else (world.frame.mode+1)%4)
+				if experience=="projected_relay" and not world.projection_latched and view.preview_target_mode==1:
+					view.preview_turn=1.0; view.preview_progress=1.0
 			return
 		if view.preview_enabled:
 			if k==KEY_ENTER:
@@ -553,7 +584,8 @@ func _unhandled_input(event:InputEvent)->void:
 				hints=help_depth>0 and presentation_mode
 			KEY_C: material_target=1.0-material_target
 			KEY_O: world.transition_duration=2.6 if world.transition_duration<1 and world.transition_duration>0 else 0.0 if world.transition_duration>1 else 0.9; world.message="Transition duration %.1f s (normal / slow / instant)" % world.transition_duration
-			KEY_F: toggle_survey()
+			KEY_F:
+				toggle_survey()
 			KEY_X: view.xray=not view.xray
 			KEY_B: recover_station()
 			KEY_R: restart()
@@ -568,6 +600,14 @@ func _unhandled_input(event:InputEvent)->void:
 	if event is InputEventKey and event.physical_keycode==KEY_W and not event.echo:
 		if event.pressed and not paused and not view.survey and not exhibit_visible() and not world.transitioning: sprint.press(Time.get_ticks_msec())
 		else: sprint.release()
+	if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT and experience=="projected_relay" and view.preview_enabled and not paused and world.courier_started:
+		world.phase_pulse(view.phase_pulse_hit(world))
+		show_pip_toast(world.message)
+		return
+	if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT and experience=="projected_relay" and view.preview_enabled and not paused and not world.projection_latched:
+		world.select_route(view.route_hit(world))
+		show_pip_toast(world.message)
+		return
 	if event is InputEventMouseButton and view.survey:
 		if event.button_index==MOUSE_BUTTON_LEFT: orbiting=event.pressed
 		if event.pressed and event.button_index==MOUSE_BUTTON_WHEEL_UP: view.zoom=maxf(10,view.zoom-2)
@@ -577,7 +617,7 @@ func _unhandled_input(event:InputEvent)->void:
 			view.orbit_yaw-=event.relative.x*0.006; view.orbit_pitch=clampf(view.orbit_pitch+event.relative.y*0.006,-1.45,1.45)
 		elif not view.survey and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED and not world.transitioning:
 			view.look(event.relative)
-			if view.preview_enabled: view.turn_frame_preview(event.relative.x)
+			if view.preview_enabled: view.turn_frame_preview(event.relative.x,experience=="projected_relay")
 func _notification(what:int)->void:
 	if what==NOTIFICATION_WM_WINDOW_FOCUS_OUT:
 		paused=true; jumping=false; orbiting=false; sprint.reset(); view.preview_enabled=false; Input.mouse_mode=Input.MOUSE_MODE_VISIBLE

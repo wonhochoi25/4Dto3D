@@ -13,7 +13,7 @@ args = parser.parse_args()
 project = Path(__file__).resolve().parents[2]
 failed = False
 with tempfile.TemporaryDirectory(prefix='showcase-tests-') as logs:
-    for suite in ['test_unified_world.gd', 'test_forgiving_docking.gd', 'test_unified_modes.gd', 'test_unified_presentation.gd', 'test_teammate_routes.gd', 'test_teammate_presentation.gd']:
+    for suite in ['test_unified_world.gd', 'test_forgiving_docking.gd', 'test_unified_modes.gd', 'test_unified_presentation.gd', 'test_teammate_routes.gd', 'test_teammate_presentation.gd', 'test_projected_relay.gd']:
         display = ['--rendering-method', 'gl_compatibility', '--windowed', '--resolution', '1440x900'] if args.rendered and suite in ['test_unified_presentation.gd','test_teammate_presentation.gd'] else ['--headless']
         try:
             result = subprocess.run([args.godot, *display, '--path', str(project), '--script',
