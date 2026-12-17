@@ -8,22 +8,7 @@ static func goal(w:RefCounted)->String:
 	if w.docked: return "Rotate the conductor to reach both contacts."
 	return ["Find a doorway in another slice.","Make the copper key fit the turquoise slot.","Carry the key out through W, then back through the service loop.","Restore the key's size and dock it in the crown."][w.cell]
 static func brief(w:RefCounted)->String:
-	if w.experience_id!="pip": return text(w,0)
-	if w.transitioning: return "The slice is turning; your 4D coordinates stay fixed."
-	if w.won: return "Delivery complete. Try The Folded Relay from the menu."
-	if w.circuit_on: return "Pulse connected. Press 2 for XZW, then follow the green W rail past W 13.3." if w.frame.mode!=1 else "Pulse connected. Follow the green W rail past W 13.3."
-	if w.courier_started: return "Press 2 for XZW and follow W into the last room first." if w.player.w<8.5 else "Track the moving cube in Q. Left click when it meets the receiver ghost."
-	if w.grip.hold==w.Grip.Hold.RESIZE: return "Move toward the gauge until the key fits; press G to keep that size."
-	if w.cell==0:
-		if w.player.x<-5.5: return "Follow the copper rail to Pip's marker."
-		if w.frame.mode==1:
-			return "Follow the lit W rail toward the doorway, then return to XYZ with 1." if w.player.w<3.9 or w.player.w>8.1 else "You reached the doorway band. Press 1 for XYZ, then walk through."
-		if w.player.w>=3.9 and w.player.w<=8.1: return "The doorway is open in this slice. Walk through."
-		return "The doorway is farther along W. Use Q to preview XZW, then press Enter to enter it."
-	if w.cell==1:
-		return "Put the key by the sizing gauge. Use G to make its outline fit." if w.box.scale>0.7 else "The key fits. Carry it through the turquoise slot with T."
-	if w.cell==2: return "Press 2 for XZW so you can walk along W. Carry the cube to W about 10." if w.frame.mode!=1 else "Follow the turquoise W rail to about 10, then put down the cube with T."
-	return "Press 2 for XZW, then put down the cube near W 10." if w.frame.mode!=1 else "Put down the cube near W 10 with T. Open Q to track it."
+	return text(w,0)
 static func text(w:RefCounted,depth:int)->String:
 	if w.has_method("pip_text"): return w.pip_text(depth)
 	if w.transitioning: return "Same world, same player position. The slice is rotating; movement resumes at its checked endpoint."

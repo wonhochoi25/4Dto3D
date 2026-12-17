@@ -1,16 +1,15 @@
-# Four dimensions, three journeys — guided by Pip
+# Four dimensions — guided by Pip
 
 A compact game demonstrating four-dimensional geometry through interactive 3D slices, continuous dimension-change animations, key resizing, folded passages, procedural materials, 4D fixtures and a geometric contact mechanism.
 
 Open `project.godot` in **Godot 4.7** and press **F5**, or run `game/launch.command` on macOS.
 
 - **Learn with Pip:** A tutorial, adapted to shared controls and grounded movement.
-- **The Folded Relay:** our four-station showcase with contextual Pip guidance.
-- **Bonus: The Missing Span:** A compact two-contact conductor puzzle.
-- **Presentation mode:** the same world and rules, with station presets and technical controls.
+- **The Folded Relay:** the projected showcase, with three material routes, a hidden W phase and moving conductor alignment.
+- **Bonus: The Missing Span:** A compact two-contact conductor puzzle available after the tutorial.
 - **Technical lab:** the team's separate procedural, projection and physics workspace.
 
-All three levels use the same player, interaction, collision and animation code, with separate saves. Both Folded Relay modes share one route and save format. Mode switching preserves puzzle state. Dimension changes animate through real intermediate slices, with simulation paused before an atomic, collision-checked endpoint commit.
+The levels share player, collision and animation code, with separate saves. Mode switching preserves puzzle state. Dimension changes animate through real intermediate slices, with simulation paused before an atomic, collision-checked endpoint commit.
 
 | Control | Action |
 | --- | --- |
@@ -36,3 +35,5 @@ python3 game/tests/run_tests.py --rendered
 The game suite covers the continuous key-to-exit solution, interpolated frames, mode switching, recovery, saves, 4D lights, contact hints and rendering. Core and lab regression scripts remain under `tests/`.
 
 The final game combines the team's Pip/Missing Span teaching and interaction work with the Folded Relay's grounded exploration and presentation pipeline. The teammate levels are maintained under `game/levels/pip/` and `game/levels/missing_span/`; [their guide](docs/TEAMMATE_LEVELS.md) explains the adaptations and routes. Earlier proof-of-concept campaigns were retired after extracting reusable services; [history and recovery notes](docs/history/README.md) explain where to find them in Git.
+
+The [Learn with Pip redesign plan](docs/LEARN_WITH_PIP_REDESIGN.md) describes the proposed ten-lesson tutorial and its four-to-five-minute completion target.

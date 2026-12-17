@@ -13,12 +13,13 @@ static func read(path:String,world:RefCounted)->Dictionary:
 	if cfg.get_value("relay","experience","relay")!=world.experience_id: return {}
 	var state=cfg.get_value("relay","state",null)
 	if not state is Dictionary: return {}
+	if world.has_method("upgrade_save_state"): world.upgrade_save_state(state)
 	for field in world.snapshot():
 		if not state.has(field) or typeof(state[field])!=typeof(world.snapshot()[field]): return {}
 	if not state.player.is_finite() or not state.key.is_finite() or not is_finite(state.scale): return {}
 	if state.mode<0 or state.mode>3 or state.gravity!=world.Frame.priority_axis(state.mode): return {}
 	if state.scale<0.5 or state.scale>1.05 or state.hold not in [0,2] or state.lamps.size()!=world.contact_probes().size(): return {}
-	if state.cell<0 or state.cell>3 or state.section<0 or state.section>3: return {}
+	if state.cell<0 or state.cell>=world.level_titles.size() or state.section<0 or state.section>=world.level_titles.size(): return {}
 	var before:Dictionary=world.snapshot(); world.restore(state)
 	var blocked:bool=world.blocked(world.player,world.frame.half_size())
 	world.restore(before)

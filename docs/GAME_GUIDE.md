@@ -2,7 +2,7 @@
 
 ## Run and modes
 
-Open `project.godot` with Godot 4.7 and press F5, or run `game/launch.command` on macOS. The common menu entry is `game/main.tscn`. Choose **The Folded Relay** or **Folded Relay · presentation mode** for the showcase. **Learn with Pip** and **Bonus · The Missing Span** are separate teammate levels; see [their route guide](TEAMMATE_LEVELS.md). Both showcase choices load `game/levels/relay/relay.tscn` with the same physics, world, key and success conditions.
+Open `project.godot` with Godot 4.7 and press F5, or run `game/launch.command` on macOS. The common menu entry is `game/main.tscn`. **The Folded Relay** now loads `game/levels/projected_relay/projected_relay.tscn`. Open Q to inspect the three routes and click the connected route's letter, enter XZW to lock the hidden W phase of the conductor, then follow it and click when the copper trace meets both receiver terminals. **Learn with Pip** and **Bonus · The Missing Span** are described in [their route guide](TEAMMATE_LEVELS.md). The original four-station showcase described below remains available as the standalone `game/levels/relay/relay.tscn` scene.
 
 Guided mode displays Pip's context-sensitive observations. H cycles from explanation to concrete actions and coordinates. It does not unlock actions, require inspection or authorize frame changes. Presentation mode starts with less guidance and exposes F1–F4 station snapshots. The pause-menu mode button changes assistance only; it preserves the current physical state. Pip can be independently enabled or muted in either mode.
 
@@ -29,7 +29,7 @@ Only in presentation mode: F1–F4 restore authored station snapshots and mark *
 
 ## Forgiving receiver placement
 
-Release the key roughly over the widened gold pad. The capture region allows center offsets of ±2.2 X, ±1.4 Y, ±1.6 Z and ±1.8 W; it snaps to the receiver after checking the complete 4D path and player clearance. A roughly enlarged key (scale 0.78–1.05) fits automatically to 1.0. The tutorial accepts a small key (0.50–0.80) and fits it to 0.6. Smaller transport keys still need enlargement in the two-contact puzzles. Rotation and real contact geometry still open the gate.
+Release the key roughly over the widened gold pad. In the two-contact levels, the capture region allows center offsets of ±2.2 X, ±1.4 Y, ±1.6 Z and ±1.8 W; it snaps to the receiver after checking the complete 4D path and player clearance. A roughly enlarged key (scale 0.78–1.05) fits automatically to 1.0. Smaller transport keys still need enlargement in the two-contact puzzles. Rotation and real contact geometry open their gates. Learn with Pip uses the courier to demonstrate hidden-axis transport, then asks players to complete a final resizing and delivery puzzle on their own.
 
 ## Saves and recovery
 
@@ -56,4 +56,4 @@ Fixtures own Vector4 positions and 4D housing/emitter bounds. Geometry and colli
 
 Source-coordinate procedural materials, source-edge linear projection with a convex envelope, ordinary alpha-sorting limitations and 4×4 linear / 5×5 affine / 3×4 projection matrices are explained in the exhibits. Native projected-3D physics remains a separately labeled developer lab experiment.
 
-Run `python3 game/tests/run_tests.py` and optionally `--rendered`; captures go to `/tmp/showcase-*.png`. `python3 tools/audit_resources.py` checks the maintained resource graph. Earlier designs are preserved in `docs/history/` and the pre-cleanup Git tag.
+Run `python3 game/tests/run_tests.py` and optionally `--rendered`; captures go to `.godot/showcase-*.png` and `.godot/teammate-*.png`. `python3 tools/audit_resources.py` checks the maintained resource graph. Earlier designs are preserved in `docs/history/` and the pre-cleanup Git tag.
